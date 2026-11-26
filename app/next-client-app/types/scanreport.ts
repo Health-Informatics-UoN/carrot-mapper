@@ -34,7 +34,7 @@ interface ScanReportTable {
   type_concept: number | null;
 }
 
-type TableRole = "standard" | "death" | "note";
+type TableRole = "standard" | "death" | "note" | "note_nlp";
 
 interface ConceptSummary {
   concept_id: number;
