@@ -41,15 +41,7 @@ export function RegistryLandingPage() {
             onQueryChange={setQuery}
           />
         </form>
-        <RegistryLandingActions
-          onBrowse={(view) =>
-            router.push(
-              view === "mappings"
-                ? "/registry/mappings"
-                : "/registry/mapping-sets",
-            )
-          }
-        />
+        <RegistryLandingActions />
       </div>
     </div>
   );

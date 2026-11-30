@@ -35,14 +35,14 @@ export function RegistryResults({
 
   const trimmedQuery = query.trim();
   const isMappings = view === "mappings";
-  const noun = isMappings ? "published mapping" : "mapping set";
+  const noun = isMappings ? "published mapping" : "published mapping set";
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-4 pb-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">
-            {isMappings ? "Mapping search results" : "Published mapping sets"}
+            {isMappings ? "Mappings" : "Mapping sets"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {isLoading
@@ -53,27 +53,6 @@ export function RegistryResults({
         </div>
       </div>
 
-      <nav
-        className="flex gap-2 border-b pb-2"
-        aria-label="Registry results type"
-      >
-        <Button asChild size="sm" variant={isMappings ? "secondary" : "ghost"}>
-          <Link
-            href="/registry/mappings"
-            aria-current={isMappings ? "page" : undefined}
-          >
-            Mappings
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant={!isMappings ? "secondary" : "ghost"}>
-          <Link
-            href="/registry/mapping-sets"
-            aria-current={!isMappings ? "page" : undefined}
-          >
-            Mapping Sets
-          </Link>
-        </Button>
-      </nav>
 
       {isLoading ? (
         <RegistryResultsLoading />
