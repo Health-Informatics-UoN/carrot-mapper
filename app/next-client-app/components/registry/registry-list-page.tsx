@@ -1,15 +1,13 @@
 "use client";
 
 import { Suspense } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useRegistrySearch } from "@/lib/hooks/useRegistrySearch";
 import type { View } from "@/types/mapping-registry";
 import { RegistryHero } from "./registry-hero";
 import { RegistrySearchBar } from "./registry-search-bar";
 import { RegistryResults } from "./registry-results";
+import { RegistryLandingActions } from "./registry-landing-actions";
 
 export function RegistryListPage({ view }: { view: View }) {
   const router = useRouter();
@@ -26,14 +24,7 @@ export function RegistryListPage({ view }: { view: View }) {
           onFieldChange={registry.changeField}
           onQueryChange={registry.changeQuery}
         />
-
-        <div className="mt-4 flex justify-center">
-          <Button asChild variant="outline">
-            <Link href="/registry">
-              <ArrowLeft className="size-4" /> Back to Registry
-            </Link>
-          </Button>
-        </div>
+        <RegistryLandingActions />
       </div>
 
       <RegistryResults
@@ -43,6 +34,8 @@ export function RegistryListPage({ view }: { view: View }) {
         mappings={registry.mappings}
         mappingSets={registry.mappingSets}
         total={registry.total}
+        includeOlderVersions={registry.includeOlderVersions}
+        onIncludeOlderVersionsChange={registry.changeIncludeOlderVersions}
         onBrowse={(nextView) => {
           router.push(
             nextView === "mappings"

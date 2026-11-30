@@ -24,7 +24,7 @@ const Footer = () => {
                 href="https://www.nottingham.ac.uk/utilities/privacy/privacy.aspx"
                 className="hover:underline me-4 md:me-6 flex items-center mb-2 sm:mb-0"
               >
-                <ShieldQuestion className="mr-2" /> Privacy Policy
+                <ShieldQuestion className="mr-2 size-4" /> Privacy Policy
               </a>
             </li>
             <li>
@@ -32,7 +32,7 @@ const Footer = () => {
                 href="https://www.nottingham.ac.uk/utilities/terms.aspx"
                 className="hover:underline me-4 md:me-6 flex items-center"
               >
-                <ReceiptText className="mr-2" />
+                <ReceiptText className="mr-2 size-4" />
                 Terms and Conditions
               </a>
             </li>

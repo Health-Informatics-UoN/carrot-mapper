@@ -15,7 +15,10 @@ export type SearchFieldOption = { value: SearchField; label: string };
 
 export type Mapping = {
   id: string;
+  /** Id of the mapping set version this mapping was published in. */
   mappingSetId: string;
+  /** Id of the mapping set (series) that version belongs to. */
+  seriesId: string;
   sourceTerm: string;
   subjectId: string;
   canonicalIri: string;
@@ -32,8 +35,10 @@ export type Mapping = {
   publishedAt: string;
 };
 
+/** One published version of a mapping set. */
 export type MappingSet = {
   id: string;
+  seriesId: string;
   title: string;
   version: string;
   publisher: string;
@@ -41,6 +46,18 @@ export type MappingSet = {
   publishedAt: string;
   description: string;
   mappings: Mapping[];
+};
+
+/** A mapping set's row in the list: its latest version plus a version count. */
+export type MappingSetSummary = MappingSet & { versionCount: number };
+
+/** A mapping set and all of its published versions, newest first. */
+export type MappingSetSeries = {
+  id: string;
+  title: string;
+  publisher: string;
+  description: string;
+  versions: MappingSet[];
 };
 
 export type View = "mappings" | "sets";

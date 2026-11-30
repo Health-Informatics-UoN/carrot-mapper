@@ -1,9 +1,14 @@
 import { useMemo } from "react";
-import Link from "next/link";
 import { Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
-import type { Mapping, MappingSet, View } from "@/types/mapping-registry";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import type {
+  Mapping,
+  MappingSetSummary,
+  View,
+} from "@/types/mapping-registry";
 import { getMappingColumns } from "./mapping-columns";
 import { getMappingSetColumns } from "./mapping-set-columns";
 import { RegistryResultsLoading } from "./registry-results-loading";
@@ -15,9 +20,12 @@ type RegistryResultsProps = {
   /** Current page of mappings. */
   mappings: Mapping[];
   /** Current page of mapping sets. */
-  mappingSets: MappingSet[];
+  mappingSets: MappingSetSummary[];
   /** Total matching records across all pages, for the active view. */
   total: number;
+  /** Whether mappings from older mapping set versions are listed too. */
+  includeOlderVersions: boolean;
+  onIncludeOlderVersionsChange: (include: boolean) => void;
   onBrowse: (view: View) => void;
 };
 
@@ -28,6 +36,8 @@ export function RegistryResults({
   mappings,
   mappingSets,
   total,
+  includeOlderVersions,
+  onIncludeOlderVersionsChange,
   onBrowse,
 }: RegistryResultsProps) {
   const mappingColumns = useMemo(() => getMappingColumns(), []);
@@ -35,46 +45,38 @@ export function RegistryResults({
 
   const trimmedQuery = query.trim();
   const isMappings = view === "mappings";
-  const noun = isMappings ? "published mapping" : "mapping set";
+  const noun = isMappings ? "published mapping" : "published mapping set";
 
   return (
     <section className="mx-auto w-full max-w-7xl space-y-4 pb-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">
-            {isMappings ? "Mapping search results" : "Published mapping sets"}
+            {isMappings ? "Mappings" : "Mapping sets"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {isLoading
               ? "Searching..."
               : `${total} ${noun}${total === 1 ? "" : "s"}`}
             {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
-            {isMappings && !isLoading ? " · One row per published mapping" : ""}
+            {isMappings && !isLoading && !includeOlderVersions
+              ? " in the latest set versions"
+              : ""}
           </p>
         </div>
+        {isMappings && (
+          <div className="flex items-center gap-2">
+            <Switch
+              id="include-older-versions"
+              checked={includeOlderVersions}
+              onCheckedChange={onIncludeOlderVersionsChange}
+            />
+            <Label htmlFor="include-older-versions" className="text-sm">
+              Include older set versions
+            </Label>
+          </div>
+        )}
       </div>
-
-      <nav
-        className="flex gap-2 border-b pb-2"
-        aria-label="Registry results type"
-      >
-        <Button asChild size="sm" variant={isMappings ? "secondary" : "ghost"}>
-          <Link
-            href="/registry/mappings"
-            aria-current={isMappings ? "page" : undefined}
-          >
-            Mappings
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant={!isMappings ? "secondary" : "ghost"}>
-          <Link
-            href="/registry/mapping-sets"
-            aria-current={!isMappings ? "page" : undefined}
-          >
-            Mapping Sets
-          </Link>
-        </Button>
-      </nav>
 
       {isLoading ? (
         <RegistryResultsLoading />

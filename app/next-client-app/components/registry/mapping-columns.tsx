@@ -1,13 +1,19 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
-import { ChevronRight } from "lucide-react";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import type { Mapping } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
-export function getMappingColumns(): ColumnDef<Mapping>[] {
+/**
+ * Columns for a table of mappings. Pass `fromMappingSetId` when the table
+ * lists the mappings of one mapping set version: detail links then lead back
+ * to that version, and the columns shared by every row are left out.
+ */
+export function getMappingColumns({
+  fromMappingSetId,
+}: { fromMappingSetId?: string } = {}): ColumnDef<Mapping>[] {
   const sortableHeader = (
     title: string,
     sortName: string,
@@ -22,12 +28,30 @@ export function getMappingColumns(): ColumnDef<Mapping>[] {
       );
     };
 
-  return [
+  const columns: ColumnDef<Mapping>[] = [
     {
       accessorKey: "sourceTerm",
       header: sortableHeader("Source term", "sourceTerm"),
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.sourceTerm}</span>
+        <div className="text-left">
+          <Button asChild size="sm" variant="link">
+            <Link
+              href={
+                fromMappingSetId
+                  ? `/registry/mappings/${row.original.id}?fromMappingSet=${encodeURIComponent(fromMappingSetId)}`
+                  : `/registry/mappings/${row.original.id}`
+              }
+              onClick={
+                fromMappingSetId
+                  ? undefined
+                  : () => rememberResultsUrl(RESULTS_URL_KEYS.mappings)
+              }
+              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
+            >
+              {row.original.sourceTerm}
+            </Link>
+          </Button>
+        </div>
       ),
     },
     {
@@ -61,30 +85,12 @@ export function getMappingColumns(): ColumnDef<Mapping>[] {
         </div>
       ),
     },
-    {
-      id: "details",
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title="Details"
-          className="flex h-8 items-center justify-end text-sm font-medium"
-        />
-      ),
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button asChild size="sm" variant="outline">
-            <Link
-              href={`/registry/mappings/${row.original.id}`}
-              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappings)}
-              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
-            >
-              View <ChevronRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
-      ),
-    },
   ];
+
+  if (!fromMappingSetId) return columns;
+  const sharedBySet = new Set(["publisher", "mappingSet"]);
+  return columns.filter(
+    (column) =>
+      !("accessorKey" in column && sharedBySet.has(String(column.accessorKey))),
+  );
 }

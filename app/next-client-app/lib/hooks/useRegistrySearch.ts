@@ -15,9 +15,11 @@ import {
 } from "@/lib/registry/client-search";
 import {
   getMappingSetById,
+  isInLatestVersion,
   MOCK_MAPPINGS,
-  MOCK_MAPPING_SETS,
+  MOCK_MAPPING_SET_SERIES,
   MOCK_STATS,
+  summariseSeries,
 } from "@/lib/registry/mock-data";
 import type {
   Mapping,
@@ -48,6 +50,9 @@ export function useRegistrySearch(view: View = "mappings") {
   const pageSize = PAGE_SIZE_OPTIONS.includes(rawPageSize)
     ? rawPageSize
     : DEFAULT_PAGE_SIZE;
+
+  // Mappings come from each set's latest version unless older ones are asked for.
+  const includeOlderVersions = searchParams.get("versions") === "all";
 
   const rawSort = searchParams.get("ordering");
   const sortKeys =
@@ -126,17 +131,24 @@ export function useRegistrySearch(view: View = "mappings") {
   const filteredMappings = useMemo(
     () =>
       sortRecords(
-        MOCK_MAPPINGS.filter((m) => matchesMapping(m, field, activeQuery)),
+        MOCK_MAPPINGS.filter(
+          (m) =>
+            (includeOlderVersions || isInLatestVersion(m)) &&
+            matchesMapping(m, field, activeQuery),
+        ),
         sort,
       ),
-    [field, activeQuery, sort],
+    [field, activeQuery, sort, includeOlderVersions],
   );
   const filteredMappingSets = useMemo(
     () =>
       sortRecords(
-        MOCK_MAPPING_SETS.filter((s) =>
-          matchesMappingSet(s, field, activeQuery),
-        ),
+        // A set matches if any of its versions does; the row shows the latest.
+        MOCK_MAPPING_SET_SERIES.filter((series) =>
+          series.versions.some((version) =>
+            matchesMappingSet(version, field, activeQuery),
+          ),
+        ).map(summariseSeries),
         sort,
       ),
     [field, activeQuery, sort],
@@ -171,12 +183,16 @@ export function useRegistrySearch(view: View = "mappings") {
   function changeQuery(nextQuery: string) {
     setInputQuery(nextQuery);
   }
+  function changeIncludeOlderVersions(include: boolean) {
+    pushUrl({ versions: include ? "all" : null, p: 1 });
+  }
   return {
     view,
     field,
     query: inputQuery,
     page,
     pageSize,
+    includeOlderVersions,
     isLoading,
     mappings,
     mappingSets,
@@ -184,6 +200,7 @@ export function useRegistrySearch(view: View = "mappings") {
     stats,
     changeField,
     changeQuery,
+    changeIncludeOlderVersions,
     setForMapping,
   };
 }
