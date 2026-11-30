@@ -12,8 +12,8 @@ export async function generateMetadata({
   const mapping = getMappingById(id);
   return {
     title: mapping
-      ? `${mapping.sourceTerm} — Carrot Mapper Registry`
-      : "Mapping — Carrot Mapper Registry",
+      ? `${mapping.sourceTerm} — Carrot Mappings Registry`
+      : "Mapping — Carrot Mappings Registry",
   };
 }
 
