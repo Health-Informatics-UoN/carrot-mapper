@@ -27,7 +27,17 @@ export function getMappingColumns(): ColumnDef<Mapping>[] {
       accessorKey: "sourceTerm",
       header: sortableHeader("Source term", "sourceTerm"),
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.sourceTerm}</span>
+        <div className="text-left">
+          <Button asChild size="sm" variant="link">
+            <Link
+              href={`/registry/mappings/${row.original.id}`}
+              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappings)}
+              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
+            >
+              {row.original.sourceTerm}
+            </Link>
+          </Button>
+        </div>
       ),
     },
     {
@@ -58,31 +68,6 @@ export function getMappingColumns(): ColumnDef<Mapping>[] {
           <span className="block text-xs text-muted-foreground">
             v{row.original.mappingSetVersion}
           </span>
-        </div>
-      ),
-    },
-    {
-      id: "details",
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title="Details"
-          className="flex h-8 items-center justify-end text-sm font-medium"
-        />
-      ),
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button asChild size="sm" variant="outline">
-            <Link
-              href={`/registry/mappings/${row.original.id}`}
-              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappings)}
-              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
-            >
-              View <ChevronRight className="size-4" />
-            </Link>
-          </Button>
         </div>
       ),
     },

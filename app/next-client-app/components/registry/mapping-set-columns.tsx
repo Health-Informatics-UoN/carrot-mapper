@@ -27,58 +27,43 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
       accessorKey: "title",
       header: sortableHeader("Mapping set", "title"),
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.title}</span>
+        <div>
+          <Button asChild size="sm" variant="link">
+            <Link
+              href={`/registry/mapping-sets/${row.original.id}`}
+              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
+              aria-label={`View details for ${row.original.title}, ${row.original.publisher}`}
+            >
+              {row.original.title}
+            </Link>
+          </Button>
+        </div>
       ),
-    },
-    {
-      accessorKey: "publisher",
-      header: sortableHeader("Published by", "publisher"),
-    },
-    {
-      accessorKey: "version",
-      header: sortableHeader("Version", "version"),
     },
     {
       accessorKey: "license",
       header: sortableHeader("License", "license"),
     },
     {
+      accessorKey: "publisher",
+      header: sortableHeader("Published by", "publisher"),
+    },
+    {
       accessorKey: "publishedAt",
-      header: sortableHeader("Published", "publishedAt"),
+      header: sortableHeader("Published at", "publishedAt"),
     },
     {
       id: "mappingCount",
       header: () => (
-        <span className="text-sm font-semibold sm:text-base">Mappings</span>
+        <span className="flex items-center justify-center text-center">
+          Mappings count
+        </span>
       ),
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="tabular-nums">{row.original.mappings.length}</span>
-      ),
-    },
-    {
-      id: "details",
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title="Details"
-          className="flex h-8 items-center justify-end text-sm font-medium"
-        />
-      ),
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button asChild size="sm" variant="outline">
-            <Link
-              href={`/registry/mapping-sets/${row.original.id}`}
-              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
-              aria-label={`View details for ${row.original.title}, ${row.original.publisher}`}
-            >
-              View <ChevronRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
+        <span className="tabular-nums flex items-center justify-center">
+          {row.original.mappings.length}
+        </span>
       ),
     },
   ];
