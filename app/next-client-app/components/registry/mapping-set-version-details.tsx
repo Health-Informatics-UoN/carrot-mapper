@@ -1,19 +1,26 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Download, Home } from "lucide-react";
+import { ArrowLeft, Download, Home } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { mappingSetHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSet } from "@/types/mapping-registry";
 import { Detail } from "./detail";
+import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
 
 export function MappingSetVersionDetails({
   mappingSet,
   isLatest,
   originMapping,
+  mappingsPage,
+  mappingsTotal,
 }: {
   mappingSet: MappingSet;
   isLatest: boolean;
   originMapping?: Mapping;
+  /** The current page of this version's mappings. */
+  mappingsPage: Mapping[];
+  /** How many mappings the version holds across all pages. */
+  mappingsTotal: number;
 }) {
   const backLinkClass =
     "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground";
@@ -34,15 +41,14 @@ export function MappingSetVersionDetails({
             className={backLinkClass}
             href={mappingSetHref(mappingSet.seriesId)}
           >
-            <ArrowLeft className="size-4" /> All versions of{" "}
-            {mappingSet.title}
+            <ArrowLeft className="size-4" /> All versions of {mappingSet.title}
           </Link>
         )}
-        <Button variant="secondary">
-          <Link href="/registry">
-            <Home className="size-4" />{" "}
-          </Link>
-        </Button>
+        <Link href="/registry">
+          <Button variant="secondary">
+            <Home className="size-4" />
+          </Button>
+        </Link>
       </div>
       <div className="space-y-5">
         <div className="rounded-lg border p-4">
@@ -75,37 +81,18 @@ export function MappingSetVersionDetails({
           <Detail label="Version" value={mappingSet.version} />
           <Detail label="License" value={mappingSet.license} />
           <Detail label="Published on" value={mappingSet.publishedAt} />
-          <Detail label="Mappings" value={String(mappingSet.mappings.length)} />
+          <Detail label="Mappings" value={String(mappingsTotal)} />
         </dl>
 
         <div className="border-t pt-5">
           <h2 className="mb-3 text-lg font-semibold">
             Mappings in this version
           </h2>
-          <div className="space-y-2">
-            {mappingSet.mappings.map((mapping) => (
-              <Button
-                key={mapping.id}
-                asChild
-                variant="outline"
-                className="h-auto w-full justify-between gap-3 p-3 text-left"
-              >
-                <Link
-                  href={`/registry/mappings/${mapping.id}?fromMappingSet=${encodeURIComponent(mappingSet.id)}`}
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold">
-                      {mapping.sourceTerm} → {mapping.targetConcept}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      OMOP concept ID: {mapping.conceptId}
-                    </p>
-                  </div>
-                  <ChevronRight className="size-4 shrink-0" />
-                </Link>
-              </Button>
-            ))}
-          </div>
+          <MappingSetMappingsTable
+            mappingSetId={mappingSet.id}
+            mappings={mappingsPage}
+            total={mappingsTotal}
+          />
         </div>
       </div>
     </div>
