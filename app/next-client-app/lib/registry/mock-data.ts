@@ -366,9 +366,20 @@ export function summariseSeries(series: MappingSetSeries): MappingSetSummary {
   return { ...series.versions[0], versionCount: series.versions.length };
 }
 
+// Ids of the newest version of every mapping set.
+const LATEST_VERSION_IDS = new Set(
+  MOCK_MAPPING_SET_SERIES.map((series) => series.versions[0].id),
+);
+
+/** Whether the mapping belongs to the newest version of its mapping set. */
+export function isInLatestVersion(mapping: Mapping): boolean {
+  return LATEST_VERSION_IDS.has(mapping.mappingSetId);
+}
+
 // Explicitly demo data: these numbers must never be shown as live Registry stats.
+// Mappings are counted once, from each set's latest version.
 export const MOCK_STATS: RegistryStats = {
-  totalMappings: MOCK_MAPPINGS.length,
+  totalMappings: MOCK_MAPPINGS.filter(isInLatestVersion).length,
   totalSets: MOCK_MAPPING_SET_SERIES.length,
 };
 

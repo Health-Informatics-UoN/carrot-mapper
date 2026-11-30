@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, Home, Layers } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  History,
+  Home,
+  Layers,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
@@ -10,9 +18,12 @@ import { BackToResultsLink } from "./back-to-results-link";
 export function MappingDetails({
   mapping,
   parentSet,
+  newerVersion,
 }: {
   mapping: Mapping;
   parentSet?: MappingSet;
+  /** The set's latest version, when this mapping is from an older one. */
+  newerVersion?: MappingSet;
 }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
@@ -38,6 +49,28 @@ export function MappingDetails({
         </Link>
       </div>
       <div className="space-y-6">
+        {newerVersion && (
+          <Alert>
+            <History className="size-4" />
+            <AlertTitle>From an older version of this mapping set</AlertTitle>
+            <AlertDescription>
+              <p>
+                This mapping was published in v{mapping.mappingSetVersion}.{" "}
+                {newerVersion.title} is now at{" "}
+                <Link
+                  className="font-medium underline underline-offset-4"
+                  href={mappingSetVersionHref(
+                    newerVersion.seriesId,
+                    newerVersion.id,
+                  )}
+                >
+                  v{newerVersion.version}
+                </Link>
+                .
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
         <div className="rounded-xl border bg-card p-5 shadow-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-8">
             <div className="min-w-0 sm:max-w-[40%]">

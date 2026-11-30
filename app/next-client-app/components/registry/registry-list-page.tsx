@@ -34,6 +34,8 @@ export function RegistryListPage({ view }: { view: View }) {
         mappings={registry.mappings}
         mappingSets={registry.mappingSets}
         total={registry.total}
+        includeOlderVersions={registry.includeOlderVersions}
+        onIncludeOlderVersionsChange={registry.changeIncludeOlderVersions}
         onBrowse={(nextView) => {
           router.push(
             nextView === "mappings"

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MappingDetails } from "@/components/registry/mapping-details";
-import { getMappingById, getMappingSetById } from "@/lib/registry/mock-data";
+import {
+  getMappingById,
+  getMappingSetById,
+  getMappingSetSeriesById,
+} from "@/lib/registry/mock-data";
 
 export async function generateMetadata({
   params,
@@ -37,5 +41,17 @@ export default async function RegistryMappingDetailPage({
     ? candidate
     : undefined;
 
-  return <MappingDetails mapping={mapping} parentSet={parentSet} />;
+  const latestVersion = getMappingSetSeriesById(mapping.seriesId)?.versions[0];
+  const newerVersion =
+    latestVersion && latestVersion.id !== mapping.mappingSetId
+      ? latestVersion
+      : undefined;
+
+  return (
+    <MappingDetails
+      mapping={mapping}
+      parentSet={parentSet}
+      newerVersion={newerVersion}
+    />
+  );
 }

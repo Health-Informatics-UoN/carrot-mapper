@@ -1,9 +1,14 @@
 import { useMemo } from "react";
-import Link from "next/link";
 import { Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
-import type { Mapping, MappingSetSummary, View } from "@/types/mapping-registry";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import type {
+  Mapping,
+  MappingSetSummary,
+  View,
+} from "@/types/mapping-registry";
 import { getMappingColumns } from "./mapping-columns";
 import { getMappingSetColumns } from "./mapping-set-columns";
 import { RegistryResultsLoading } from "./registry-results-loading";
@@ -18,6 +23,9 @@ type RegistryResultsProps = {
   mappingSets: MappingSetSummary[];
   /** Total matching records across all pages, for the active view. */
   total: number;
+  /** Whether mappings from older mapping set versions are listed too. */
+  includeOlderVersions: boolean;
+  onIncludeOlderVersionsChange: (include: boolean) => void;
   onBrowse: (view: View) => void;
 };
 
@@ -28,6 +36,8 @@ export function RegistryResults({
   mappings,
   mappingSets,
   total,
+  includeOlderVersions,
+  onIncludeOlderVersionsChange,
   onBrowse,
 }: RegistryResultsProps) {
   const mappingColumns = useMemo(() => getMappingColumns(), []);
@@ -49,10 +59,24 @@ export function RegistryResults({
               ? "Searching..."
               : `${total} ${noun}${total === 1 ? "" : "s"}`}
             {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
+            {isMappings && !isLoading && !includeOlderVersions
+              ? " in the latest set versions"
+              : ""}
           </p>
         </div>
+        {isMappings && (
+          <div className="flex items-center gap-2">
+            <Switch
+              id="include-older-versions"
+              checked={includeOlderVersions}
+              onCheckedChange={onIncludeOlderVersionsChange}
+            />
+            <Label htmlFor="include-older-versions" className="text-sm">
+              Include older set versions
+            </Label>
+          </div>
+        )}
       </div>
-
 
       {isLoading ? (
         <RegistryResultsLoading />
