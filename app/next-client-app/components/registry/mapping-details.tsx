@@ -31,11 +31,11 @@ export function MappingDetails({
             sessionKey={RESULTS_URL_KEYS.mappings}
           />
         )}
-        <Button variant="secondary">
-          <Link href="/registry">
-            <Home className="size-4" />{" "}
-          </Link>
-        </Button>
+        <Link href="/registry">
+          <Button variant="secondary">
+            <Home className="size-4" />
+          </Button>
+        </Link>
       </div>
       <div className="space-y-6">
         <div className="rounded-xl border bg-card p-5 shadow-sm">
