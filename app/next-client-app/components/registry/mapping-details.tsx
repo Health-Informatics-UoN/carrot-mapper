@@ -1,12 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  Home,
-  Layers,
-  Search,
-} from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Home, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
