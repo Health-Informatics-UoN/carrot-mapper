@@ -30,14 +30,12 @@ export function RegistrySearchBar({
   view,
   field,
   query,
-  isLoading,
   onFieldChange,
   onQueryChange,
   mode = "live",
 }: RegistrySearchBarProps) {
   const example = useTypewriterPlaceholder(SEARCH_EXAMPLES[field]);
   const fieldOptions = view === "mappings" ? SEARCH_FIELDS : SET_SEARCH_FIELDS;
-  const hasQuery = query.trim().length > 0;
 
   return (
     <div className="space-y-2">
@@ -98,11 +96,6 @@ export function RegistrySearchBar({
           </div>
         )}
       </div>
-      {mode === "live" && hasQuery && (
-        <p className="text-center text-xs text-muted-foreground" role="status">
-          {isLoading ? "Searching..." : "Results update as you type"}
-        </p>
-      )}
     </div>
   );
 }
