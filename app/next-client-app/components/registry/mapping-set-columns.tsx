@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
-import { ChevronRight } from "lucide-react";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
 import type { MappingSet } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
@@ -30,13 +30,21 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
         <div>
           <Button asChild size="sm" variant="link">
             <Link
-              href={`/registry/mapping-sets/${row.original.id}`}
+              href={mappingSetHref(row.original.seriesId)}
               onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
-              aria-label={`View details for ${row.original.title}, ${row.original.publisher}`}
+              aria-label={`View all versions of ${row.original.title}, ${row.original.publisher}`}
             >
               {row.original.title}
             </Link>
           </Button>
+          <Link
+            href={mappingSetVersionHref(row.original.seriesId, row.original.id)}
+            onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
+            aria-label={`View version ${row.original.version} of ${row.original.title}`}
+            className="block px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
+          >
+            v{row.original.version}
+          </Link>
         </div>
       ),
     },

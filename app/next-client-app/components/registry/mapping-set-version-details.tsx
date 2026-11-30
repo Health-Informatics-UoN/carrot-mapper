@@ -1,34 +1,42 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, Download, Home } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import { mappingSetHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSet } from "@/types/mapping-registry";
 import { Detail } from "./detail";
-import { BackToResultsLink } from "./back-to-results-link";
 
-export function MappingSetDetails({
+export function MappingSetVersionDetails({
   mappingSet,
+  isLatest,
   originMapping,
 }: {
   mappingSet: MappingSet;
+  isLatest: boolean;
   originMapping?: Mapping;
 }) {
+  const backLinkClass =
+    "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground";
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
       <div className="flex items-center justify-between">
         {originMapping ? (
           <Link
-            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            className={backLinkClass}
             href={`/registry/mappings/${originMapping.id}`}
           >
             <ArrowLeft className="size-4" /> Back to mapping{" "}
             {originMapping.sourceTerm}
           </Link>
         ) : (
-          <BackToResultsLink
-            fallbackHref="/registry/mapping-sets"
-            sessionKey={RESULTS_URL_KEYS.mappingSets}
-          />
+          <Link
+            className={backLinkClass}
+            href={mappingSetHref(mappingSet.seriesId)}
+          >
+            <ArrowLeft className="size-4" /> All versions of{" "}
+            {mappingSet.title}
+          </Link>
         )}
         <Button variant="secondary">
           <Link href="/registry">
@@ -40,8 +48,12 @@ export function MappingSetDetails({
         <div className="rounded-lg border p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-lg font-semibold">
+              <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
                 Mapping Set: {mappingSet.title}
+                <span className="text-muted-foreground">
+                  v{mappingSet.version}
+                </span>
+                {isLatest && <Badge variant="secondary">Latest</Badge>}
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 {mappingSet.description}
@@ -67,7 +79,9 @@ export function MappingSetDetails({
         </dl>
 
         <div className="border-t pt-5">
-          <h2 className="mb-3 text-lg font-semibold">Mappings in this set</h2>
+          <h2 className="mb-3 text-lg font-semibold">
+            Mappings in this version
+          </h2>
           <div className="space-y-2">
             {mappingSet.mappings.map((mapping) => (
               <Button

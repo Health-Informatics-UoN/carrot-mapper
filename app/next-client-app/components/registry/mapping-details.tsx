@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSet } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
@@ -26,7 +27,7 @@ export function MappingDetails({
         {parentSet ? (
           <Link
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-            href={`/registry/mapping-sets/${parentSet.id}`}
+            href={mappingSetVersionHref(parentSet.seriesId, parentSet.id)}
           >
             <ArrowLeft className="size-4" /> Back to mapping set{" "}
             {parentSet.title}
@@ -101,8 +102,11 @@ export function MappingDetails({
               <Link
                 href={
                   parentSet
-                    ? `/registry/mapping-sets/${mapping.mappingSetId}`
-                    : `/registry/mapping-sets/${mapping.mappingSetId}?fromMapping=${encodeURIComponent(mapping.id)}`
+                    ? mappingSetVersionHref(
+                        mapping.seriesId,
+                        mapping.mappingSetId,
+                      )
+                    : `${mappingSetVersionHref(mapping.seriesId, mapping.mappingSetId)}?fromMapping=${encodeURIComponent(mapping.id)}`
                 }
               >
                 <Layers className="size-4" /> View mapping set
