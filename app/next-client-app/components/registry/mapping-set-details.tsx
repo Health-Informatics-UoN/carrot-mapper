@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Download } from "lucide-react";
+import { ArrowLeft, ChevronRight, Download, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import type { Mapping, MappingSet } from "@/types/mapping-registry";
 import { Detail } from "./detail";
-import { RegistryBreadcrumbs } from "./registry-breadcrumbs";
 import { BackToResultsLink } from "./back-to-results-link";
 
 export function MappingSetDetails({
@@ -16,44 +15,34 @@ export function MappingSetDetails({
 }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
-      <RegistryBreadcrumbs
-        items={
-          originMapping
-            ? [
-                { label: "Registry", href: "/registry" },
-                { label: "Mappings", href: "/registry/mappings" },
-                {
-                  label: originMapping.sourceTerm,
-                  href: `/registry/mappings/${originMapping.id}`,
-                },
-                { label: mappingSet.title },
-              ]
-            : [
-                { label: "Registry", href: "/registry" },
-                { label: "Mapping sets", href: "/registry/mapping-sets" },
-                { label: mappingSet.title },
-              ]
-        }
-      />
-      {originMapping ? (
-        <Link
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-          href={`/registry/mappings/${originMapping.id}`}
-        >
-          <ArrowLeft className="size-4" /> Back to {originMapping.sourceTerm}
-        </Link>
-      ) : (
-        <BackToResultsLink
-          fallbackHref="/registry/mapping-sets"
-          sessionKey={RESULTS_URL_KEYS.mappingSets}
-        />
-      )}
-
+      <div className="flex items-center justify-between">
+        {originMapping ? (
+          <Link
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            href={`/registry/mappings/${originMapping.id}`}
+          >
+            <ArrowLeft className="size-4" /> Back to mapping{" "}
+            {originMapping.sourceTerm}
+          </Link>
+        ) : (
+          <BackToResultsLink
+            fallbackHref="/registry/mapping-sets"
+            sessionKey={RESULTS_URL_KEYS.mappingSets}
+          />
+        )}
+        <Button variant="secondary">
+          <Link href="/registry">
+            <Home className="size-4" />{" "}
+          </Link>
+        </Button>
+      </div>
       <div className="space-y-5">
         <div className="rounded-lg border p-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h1 className="text-lg font-semibold">{mappingSet.title}</h1>
+              <h1 className="text-lg font-semibold">
+                Mapping Set: {mappingSet.title}
+              </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 {mappingSet.description}
               </p>
@@ -64,7 +53,7 @@ export function MappingSetDetails({
               size="sm"
               className="shrink-0"
             >
-              <Download className="size-4" /> Download SSSOM
+              <Download className="size-4" /> Download
             </Button>
           </div>
         </div>

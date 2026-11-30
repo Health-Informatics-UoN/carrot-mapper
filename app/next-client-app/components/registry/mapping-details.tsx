@@ -1,10 +1,16 @@
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, Layers } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Home,
+  Layers,
+  Search,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import type { Mapping, MappingSet } from "@/types/mapping-registry";
 import { Detail } from "./detail";
-import { RegistryBreadcrumbs } from "./registry-breadcrumbs";
 import { BackToResultsLink } from "./back-to-results-link";
 
 export function MappingDetails({
@@ -16,39 +22,27 @@ export function MappingDetails({
 }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
-      <RegistryBreadcrumbs
-        items={
-          parentSet
-            ? [
-                { label: "Registry", href: "/registry" },
-                { label: "Mapping sets", href: "/registry/mapping-sets" },
-                {
-                  label: parentSet.title,
-                  href: `/registry/mapping-sets/${parentSet.id}`,
-                },
-                { label: mapping.sourceTerm },
-              ]
-            : [
-                { label: "Registry", href: "/registry" },
-                { label: "Mappings", href: "/registry/mappings" },
-                { label: mapping.sourceTerm },
-              ]
-        }
-      />
-      {parentSet ? (
-        <Link
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-          href={`/registry/mapping-sets/${parentSet.id}`}
-        >
-          <ArrowLeft className="size-4" /> Back to {parentSet.title}
-        </Link>
-      ) : (
-        <BackToResultsLink
-          fallbackHref="/registry/mappings"
-          sessionKey={RESULTS_URL_KEYS.mappings}
-        />
-      )}
-
+      <div className="flex items-center justify-between">
+        {parentSet ? (
+          <Link
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            href={`/registry/mapping-sets/${parentSet.id}`}
+          >
+            <ArrowLeft className="size-4" /> Back to mapping set{" "}
+            {parentSet.title}
+          </Link>
+        ) : (
+          <BackToResultsLink
+            fallbackHref="/registry/mappings"
+            sessionKey={RESULTS_URL_KEYS.mappings}
+          />
+        )}
+        <Button variant="secondary">
+          <Link href="/registry">
+            <Home className="size-4" />{" "}
+          </Link>
+        </Button>
+      </div>
       <div className="space-y-6">
         <div className="rounded-xl border bg-card p-5 shadow-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-8">
@@ -99,26 +93,28 @@ export function MappingDetails({
         </div>
 
         <div className="border-t pt-5">
-          <h2 className="mb-3 text-lg font-semibold">
-            Publication and mapping set
-          </h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-semibold">
+              Publication and mapping set
+            </h2>
+            <Button asChild variant="outline">
+              <Link
+                href={
+                  parentSet
+                    ? `/registry/mapping-sets/${mapping.mappingSetId}`
+                    : `/registry/mapping-sets/${mapping.mappingSetId}?fromMapping=${encodeURIComponent(mapping.id)}`
+                }
+              >
+                <Layers className="size-4" /> View mapping set
+              </Link>
+            </Button>
+          </div>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Detail label="Published by" value={mapping.publisher} />
             <Detail label="Mapping set" value={mapping.mappingSet} />
             <Detail label="Version" value={mapping.mappingSetVersion} />
             <Detail label="License" value={mapping.license} />
           </dl>
-          <Button asChild variant="outline" className="mt-4">
-            <Link
-              href={
-                parentSet
-                  ? `/registry/mapping-sets/${mapping.mappingSetId}`
-                  : `/registry/mapping-sets/${mapping.mappingSetId}?fromMapping=${encodeURIComponent(mapping.id)}`
-              }
-            >
-              <Layers className="size-4" /> View mapping set
-            </Link>
-          </Button>
         </div>
       </div>
     </div>
