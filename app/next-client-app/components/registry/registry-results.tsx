@@ -49,7 +49,6 @@ export function RegistryResults({
               ? "Searching..."
               : `${total} ${noun}${total === 1 ? "" : "s"}`}
             {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
-            {isMappings && !isLoading ? " · One row per published mapping" : ""}
           </p>
         </div>
       </div>

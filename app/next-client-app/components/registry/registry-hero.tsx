@@ -1,4 +1,5 @@
 import { Forum } from "next/font/google";
+import Link from "next/link";
 
 const forum = Forum({
   subsets: ["latin"],
@@ -19,9 +20,11 @@ export function RegistryHero({ compact }: RegistryHeroProps) {
           : "flex flex-col items-center justify-end pb-3 text-center"
       }
     >
-      <h1 className={`text-4xl font-semibold tracking-tight sm:text-5xl text-carrot-brand ${forum.className}`}>
-        Carrot Mappings Registry
-      </h1>
+      <Link href="/registry">
+        <h1 className={`text-4xl font-semibold tracking-tight sm:text-5xl text-carrot-brand ${forum.className}`}>
+          Carrot Mappings Registry
+        </h1>
+      </Link>
       {!compact && (
         <p className="mt-2 text-sm text-muted-foreground sm:text-base">
           Explore and reuse published mappings from source terms to OMOP concepts.

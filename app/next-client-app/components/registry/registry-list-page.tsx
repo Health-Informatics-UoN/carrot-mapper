@@ -26,14 +26,6 @@ export function RegistryListPage({ view }: { view: View }) {
           onFieldChange={registry.changeField}
           onQueryChange={registry.changeQuery}
         />
-
-        <div className="mt-4 flex justify-center">
-          <Button asChild variant="outline">
-            <Link href="/registry">
-              <ArrowLeft className="size-4" /> Back to Registry
-            </Link>
-          </Button>
-        </div>
       </div>
 
       <RegistryResults

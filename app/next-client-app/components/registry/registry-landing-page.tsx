@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { RegistryDataContent } from "./registry-data-content";
 import { RegistryHero } from "./registry-hero";
 import { RegistryLandingActions } from "./registry-landing-actions";
 import { RegistrySearchBar } from "./registry-search-bar";
-import type { RegistryStats, SearchField } from "@/types/mapping-registry";
+import type { SearchField } from "@/types/mapping-registry";
 
-export function RegistryLandingPage({ stats }: { stats: RegistryStats }) {
+export function RegistryLandingPage() {
   const router = useRouter();
   const [field, setField] = useState<SearchField>("sourceTerm");
   const [query, setQuery] = useState("");
