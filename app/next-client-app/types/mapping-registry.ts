@@ -48,6 +48,9 @@ export type MappingSet = {
   mappings: Mapping[];
 };
 
+/** A mapping set's row in the list: its latest version plus a version count. */
+export type MappingSetSummary = MappingSet & { versionCount: number };
+
 /** A mapping set and all of its published versions, newest first. */
 export type MappingSetSeries = {
   id: string;

@@ -4,15 +4,17 @@ import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHe
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
-import type { MappingSet } from "@/types/mapping-registry";
+import type { MappingSetSummary } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
-export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
+export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
   const sortableHeader = (
     title: string,
     sortName: string,
-  ): ColumnDef<MappingSet>["header"] =>
-    function SortableHeader({ column }: HeaderContext<MappingSet, unknown>) {
+  ): ColumnDef<MappingSetSummary>["header"] =>
+    function SortableHeader({
+      column,
+    }: HeaderContext<MappingSetSummary, unknown>) {
       return (
         <DataTableColumnHeader
           column={column}
@@ -43,7 +45,7 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
             aria-label={`View version ${row.original.version} of ${row.original.title}`}
             className="block px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
-            v{row.original.version}
+            Latest: v{row.original.version}
           </Link>
         </div>
       ),
@@ -59,6 +61,19 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
     {
       accessorKey: "publishedAt",
       header: sortableHeader("Published at", "publishedAt"),
+    },
+    {
+      accessorKey: "versionCount",
+      header: () => (
+        <span className="flex items-center justify-center text-center">
+          Versions
+        </span>
+      ),
+      cell: ({ row }) => (
+        <span className="tabular-nums flex items-center justify-center">
+          {row.original.versionCount}
+        </span>
+      ),
     },
     {
       id: "mappingCount",

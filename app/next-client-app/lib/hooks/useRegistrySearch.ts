@@ -16,8 +16,9 @@ import {
 import {
   getMappingSetById,
   MOCK_MAPPINGS,
-  MOCK_MAPPING_SETS,
+  MOCK_MAPPING_SET_SERIES,
   MOCK_STATS,
+  summariseSeries,
 } from "@/lib/registry/mock-data";
 import type {
   Mapping,
@@ -134,9 +135,12 @@ export function useRegistrySearch(view: View = "mappings") {
   const filteredMappingSets = useMemo(
     () =>
       sortRecords(
-        MOCK_MAPPING_SETS.filter((s) =>
-          matchesMappingSet(s, field, activeQuery),
-        ),
+        // A set matches if any of its versions does; the row shows the latest.
+        MOCK_MAPPING_SET_SERIES.filter((series) =>
+          series.versions.some((version) =>
+            matchesMappingSet(version, field, activeQuery),
+          ),
+        ).map(summariseSeries),
         sort,
       ),
     [field, activeQuery, sort],

@@ -7,6 +7,7 @@ import type {
   Mapping,
   MappingSet,
   MappingSetSeries,
+  MappingSetSummary,
   RegistryStats,
 } from "../../types/mapping-registry";
 
@@ -360,10 +361,15 @@ export const MOCK_MAPPING_SET_SERIES: MappingSetSeries[] = (() => {
   return Array.from(series.values());
 })();
 
+// The mapping-sets list shows one row per set: its latest version.
+export function summariseSeries(series: MappingSetSeries): MappingSetSummary {
+  return { ...series.versions[0], versionCount: series.versions.length };
+}
+
 // Explicitly demo data: these numbers must never be shown as live Registry stats.
 export const MOCK_STATS: RegistryStats = {
   totalMappings: MOCK_MAPPINGS.length,
-  totalSets: MOCK_MAPPING_SETS.length,
+  totalSets: MOCK_MAPPING_SET_SERIES.length,
 };
 
 export function getMappingById(id: string): Mapping | null {

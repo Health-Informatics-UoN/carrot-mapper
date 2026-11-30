@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
-import type { Mapping, MappingSet, View } from "@/types/mapping-registry";
+import type { Mapping, MappingSetSummary, View } from "@/types/mapping-registry";
 import { getMappingColumns } from "./mapping-columns";
 import { getMappingSetColumns } from "./mapping-set-columns";
 import { RegistryResultsLoading } from "./registry-results-loading";
@@ -15,7 +15,7 @@ type RegistryResultsProps = {
   /** Current page of mappings. */
   mappings: Mapping[];
   /** Current page of mapping sets. */
-  mappingSets: MappingSet[];
+  mappingSets: MappingSetSummary[];
   /** Total matching records across all pages, for the active view. */
   total: number;
   onBrowse: (view: View) => void;
