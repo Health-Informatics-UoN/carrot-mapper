@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CloudUpload, Layers } from "lucide-react";
+import { CloudUpload, Layers, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { View } from "@/types/mapping-registry";
 
@@ -11,31 +11,27 @@ export function RegistryLandingActions({
   onBrowse,
 }: RegistryLandingActionsProps) {
   return (
-    <div className="flex flex-wrap items-start justify-center gap-2 pt-3">
+    <div className="flex flex-wrap items-start justify-center gap-2 pt-5">
       <Button
-        size="sm"
+        size="lg"
         variant="outline"
-        className="h-7 px-2.5 text-xs"
         onClick={() => onBrowse("mappings")}
       >
-        Browse all mappings <ArrowRight className="size-3.5" />
+        <Route className="size-4" /> All mappings
       </Button>
       <Button
-        size="sm"
+        size="lg"
         variant="outline"
-        className="h-7 px-2.5 text-xs"
         onClick={() => onBrowse("sets")}
       >
-        <Layers className="size-3.5" /> Mapping sets
+        <Layers className="size-4" /> All mapping sets
       </Button>
       <Button
-        size="sm"
+        size="lg"
         asChild
-        variant="outline"
-        className="h-7 px-2.5 text-xs"
       >
         <Link href="/scanreports/">
-          <CloudUpload className="size-3.5" /> Publish Mapping SSSOM
+          <CloudUpload className="size-4" /> Publish
         </Link>
       </Button>
     </div>

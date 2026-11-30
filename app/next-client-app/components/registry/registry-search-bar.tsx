@@ -48,7 +48,7 @@ export function RegistrySearchBar({
         >
           <SelectTrigger
             aria-label="Search by"
-            className="h-9 w-full shrink-0 sm:w-48"
+            className="h-9 w-full shrink-0 w-42"
           >
             <SelectValue placeholder="Search by" />
           </SelectTrigger>

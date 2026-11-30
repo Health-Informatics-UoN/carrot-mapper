@@ -24,10 +24,6 @@ export function RegistryLandingPage({ stats }: { stats: RegistryStats }) {
 
   return (
     <div className="relative flex w-full flex-1 flex-col pb-3">
-      <div className="flex justify-end pt-3 md:-mr-4 lg:absolute lg:-right-4 lg:top-0 lg:z-10 lg:mr-0 lg:pt-0">
-        <RegistryDataContent stats={stats} />
-      </div>
-
       <div className="mx-auto grid w-full max-w-3xl flex-1 grid-rows-[1fr_auto_1fr] py-6">
         <RegistryHero compact={false} />
         <form
