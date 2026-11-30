@@ -6,10 +6,11 @@
 import type {
   Mapping,
   MappingSet,
+  MappingSetSeries,
   RegistryStats,
 } from "../../types/mapping-registry";
 
-export const MOCK_MAPPINGS: Mapping[] = [
+const RAW_MAPPINGS: Omit<Mapping, "seriesId">[] = [
   {
     id: "map-001",
     mappingSetId: "set-001",
@@ -208,6 +209,61 @@ export const MOCK_MAPPINGS: Mapping[] = [
     license: "ODbL-1.0",
     publishedAt: "2026-11-02",
   },
+  // Older versions, so some mapping sets have a version history.
+  {
+    id: "map-012",
+    mappingSetId: "set-008",
+    sourceTerm: "Diabetes",
+    subjectId: "SITE_A:DM01",
+    canonicalIri: "https://example.org/terms/diabetes",
+    targetConcept: "Diabetes mellitus",
+    conceptId: "201820",
+    vocabulary: "SNOMED",
+    vocabularyVersion: "2025-03",
+    publisher: "Researcher A",
+    mappingSet: "Clinical terminology mappings",
+    mappingSetVersion: "0.9.0",
+    predicate: "skos:closeMatch",
+    justification: "semapv:LexicalMatching",
+    license: "CC-BY-4.0",
+    publishedAt: "2026-06-02",
+  },
+  {
+    id: "map-013",
+    mappingSetId: "set-009",
+    sourceTerm: "Asthma",
+    subjectId: "COMMUNITY:AST",
+    canonicalIri: "https://example.org/terms/asthma",
+    targetConcept: "Asthma",
+    conceptId: "317009",
+    vocabulary: "SNOMED",
+    vocabularyVersion: "2025-03",
+    publisher: "Researcher C",
+    mappingSet: "Community OMOP mappings",
+    mappingSetVersion: "1.1.0",
+    predicate: "skos:exactMatch",
+    justification: "semapv:LexicalMatching",
+    license: "ODbL-1.0",
+    publishedAt: "2026-08-20",
+  },
+  {
+    id: "map-014",
+    mappingSetId: "set-010",
+    sourceTerm: "Asthma",
+    subjectId: "COMMUNITY:AST",
+    canonicalIri: "https://example.org/terms/asthma",
+    targetConcept: "Asthma",
+    conceptId: "317009",
+    vocabulary: "SNOMED",
+    vocabularyVersion: "2024-09",
+    publisher: "Researcher C",
+    mappingSet: "Community OMOP mappings",
+    mappingSetVersion: "1.0.0",
+    predicate: "skos:closeMatch",
+    justification: "semapv:ManualMappingCuration",
+    license: "ODbL-1.0",
+    publishedAt: "2026-05-04",
+  },
 ];
 
 export const MOCK_DESCRIPTIONS: Record<string, string> = {
@@ -226,17 +282,35 @@ export const MOCK_DESCRIPTIONS: Record<string, string> = {
     "Published mappings for renal and kidney-related data.",
 };
 
-// Mapping sets are grouped from the mock mappings by title + version + publisher.
+// A mapping set (series) is identified by title + publisher; each distinct
+// mappingSetId within it is one version.
+const seriesKey = (mapping: { mappingSet: string; publisher: string }) =>
+  `${mapping.mappingSet}::${mapping.publisher}`;
+
+const SERIES_IDS: Map<string, string> = (() => {
+  const ids = new Map<string, string>();
+  RAW_MAPPINGS.forEach((mapping) => {
+    const key = seriesKey(mapping);
+    if (!ids.has(key)) {
+      ids.set(key, `series-${String(ids.size + 1).padStart(3, "0")}`);
+    }
+  });
+  return ids;
+})();
+
+export const MOCK_MAPPINGS: Mapping[] = RAW_MAPPINGS.map((mapping) => ({
+  ...mapping,
+  seriesId: SERIES_IDS.get(seriesKey(mapping))!,
+}));
+
 export const MOCK_MAPPING_SETS: MappingSet[] = (() => {
   const sets = new Map<string, MappingSet>();
-  let setNumber = 0;
   MOCK_MAPPINGS.forEach((mapping) => {
-    const key = `${mapping.mappingSet}::${mapping.mappingSetVersion}::${mapping.publisher}`;
-    let set = sets.get(key);
+    let set = sets.get(mapping.mappingSetId);
     if (!set) {
-      setNumber += 1;
       set = {
-        id: `set-${String(setNumber).padStart(3, "0")}`,
+        id: mapping.mappingSetId,
+        seriesId: mapping.seriesId,
         title: mapping.mappingSet,
         version: mapping.mappingSetVersion,
         publisher: mapping.publisher,
@@ -247,11 +321,43 @@ export const MOCK_MAPPING_SETS: MappingSet[] = (() => {
           "Published source-to-OMOP mappings.",
         mappings: [],
       };
-      sets.set(key, set);
+      sets.set(mapping.mappingSetId, set);
     }
     set.mappings.push(mapping);
   });
   return Array.from(sets.values());
+})();
+
+function compareVersionsDesc(a: string, b: string) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+export const MOCK_MAPPING_SET_SERIES: MappingSetSeries[] = (() => {
+  const series = new Map<string, MappingSetSeries>();
+  MOCK_MAPPING_SETS.forEach((set) => {
+    let entry = series.get(set.seriesId);
+    if (!entry) {
+      entry = {
+        id: set.seriesId,
+        title: set.title,
+        publisher: set.publisher,
+        description: set.description,
+        versions: [],
+      };
+      series.set(set.seriesId, entry);
+    }
+    entry.versions.push(set);
+  });
+  series.forEach((entry) =>
+    entry.versions.sort((a, b) => compareVersionsDesc(a.version, b.version)),
+  );
+  return Array.from(series.values());
 })();
 
 // Explicitly demo data: these numbers must never be shown as live Registry stats.
@@ -266,6 +372,10 @@ export function getMappingById(id: string): Mapping | null {
 
 export function getMappingSetById(id: string): MappingSet | null {
   return MOCK_MAPPING_SETS.find((mappingSet) => mappingSet.id === id) ?? null;
+}
+
+export function getMappingSetSeriesById(id: string): MappingSetSeries | null {
+  return MOCK_MAPPING_SET_SERIES.find((series) => series.id === id) ?? null;
 }
 
 export function getAlternativeMappings(mapping: Mapping): Mapping[] {
