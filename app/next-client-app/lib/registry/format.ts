@@ -26,9 +26,23 @@ export const termLabel = (term: Term) =>
 export const conceptId = (term: Term) =>
   term.canonical_iri.replace(/^OMOP:/i, "");
 
+const capitalize = (value: string) =>
+  value.charAt(0).toUpperCase() + value.slice(1);
+
+/**
+ * The OMOP vocabulary of a mapping's object (e.g. "SNOMED"). Carrot records
+ * it in the SSSOM `other` slot as `vocab:<vocabulary_id>`.
+ */
+export const omopVocabulary = (mapping: Mapping) =>
+  mapping.other.match(/^vocab:(.+)$/i)?.[1] ?? "";
+
 /** The vocabulary a mapping's target concept belongs to. */
 export const vocabulary = (mapping: Mapping) =>
-  orDash(mapping.object.prefix || mapping.mapping_set.object_source);
+  orDash(
+    omopVocabulary(mapping) ||
+      mapping.object.prefix ||
+      mapping.mapping_set.object_source,
+  );
 
 export const vocabularyVersion = (mapping: Mapping) =>
   orDash(
@@ -36,10 +50,25 @@ export const vocabularyVersion = (mapping: Mapping) =>
       mapping.mapping_set.object_source_version,
   );
 
-export const predicateLabel = (mapping: Mapping) =>
-  mapping.predicate_modifier === "Not"
-    ? `Not ${mapping.predicate}`
-    : mapping.predicate;
+/** e.g. "Exact match", or "Not exact match" for a negated mapping. */
+export const predicateLabel = (mapping: Mapping) => {
+  const label = mapping.predicate_label || mapping.predicate;
+  return mapping.predicate_modifier === "Not"
+    ? `Not ${label}`
+    : capitalize(label);
+};
+
+/** e.g. "Lexical matching". */
+export const justificationLabel = (mapping: Mapping) =>
+  capitalize(
+    mapping.mapping_justification_label || mapping.mapping_justification,
+  );
+
+/** A list slot (author_id, …) for display: labels where known, else ids. */
+export const listOrDash = (ids: string[], labels: string[] = []) =>
+  ids.length
+    ? ids.map((id, i) => (labels[i] ? `${labels[i]} (${id})` : id)).join(", ")
+    : EMPTY;
 
 /**
  * A series' versions with full details, newest first. `series.versions`

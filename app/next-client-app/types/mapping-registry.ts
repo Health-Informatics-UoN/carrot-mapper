@@ -59,16 +59,32 @@ export type Mapping = {
   id: number;
   mapping_set: MappingSetBrief;
   subject: Term;
+  /** SSSOM predicate_id CURIE, e.g. `skos:exactMatch`. */
   predicate: string;
+  /** e.g. "exact match". */
+  predicate_label: string;
   predicate_modifier: "" | "Not";
   object: Term;
+  /** SEMAPV CURIE, e.g. `semapv:LexicalMatching`. */
   mapping_justification: string;
+  /** e.g. "lexical matching". */
+  mapping_justification_label: string;
   mapping_cardinality: string;
   confidence: number | null;
   author_ids: string[];
+  author_labels: string[];
+  creator_ids: string[];
+  creator_labels: string[];
   reviewer_ids: string[];
   mapping_date: string | null;
+  publication_date: string | null;
+  mapping_source: string;
+  mapping_provider: string;
   comment: string;
+  /** SSSOM slots without their own column, keyed by slot name. */
+  extra_metadata: Record<string, unknown>;
+  /** Carrot stores the OMOP vocabulary of the object here, e.g. `vocab:SNOMED`. */
+  other: string;
 };
 
 export type MappingSet = {
