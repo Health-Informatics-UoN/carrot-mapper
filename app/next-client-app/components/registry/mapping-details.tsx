@@ -22,6 +22,7 @@ import {
 } from "@/lib/registry/format";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
+import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
 import { NewerVersionAlert } from "./newer-version-alert";
@@ -31,7 +32,7 @@ export function MappingDetails({
   mapping,
   parentSet,
   newerVersion,
-  curieMap = {},
+  curieMap,
 }: {
   mapping: Mapping;
   parentSet?: MappingSetDetail;
@@ -43,9 +44,6 @@ export function MappingDetails({
   const { subject, object } = mapping;
   const negated = mapping.predicate_modifier === "Not";
   const athenaHref = athenaUrl(object);
-  const curies = Object.entries(curieMap).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
   // Shown in its own section; object_source_version is already under Object.
   const extraMetadata = Object.entries(mapping.extra_metadata)
     .filter(([slot]) => slot !== "object_source_version")
@@ -254,24 +252,8 @@ export function MappingDetails({
               label="Mapping set ID"
               value={mapping.mapping_set.set_uri}
             />
+            <CurieMap curieMap={curieMap} />
           </dl>
-          {curies.length > 0 && (
-            <div className="mt-4 space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">
-                CURIE map
-              </p>
-              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-sm">
-                {curies.map(([prefix, namespace]) => (
-                  <div key={prefix} className="contents">
-                    <dt className="text-foreground">{prefix}</dt>
-                    <dd className="break-all text-muted-foreground">
-                      {namespace}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          )}
         </div>
       </div>
     </div>

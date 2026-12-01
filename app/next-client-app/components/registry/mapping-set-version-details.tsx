@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate, orDash, termLabel } from "@/lib/registry/format";
 import { mappingSetHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
+import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
 import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
 
@@ -68,6 +69,7 @@ export function MappingSetVersionDetails({
             value={formatDate(mappingSet.published_at)}
           />
           <Detail label="Mappings" value={String(mappingsTotal)} />
+          <CurieMap curieMap={mappingSet.curie_map} />
         </dl>
 
         <div className="border-t pt-5">
