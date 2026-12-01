@@ -33,6 +33,11 @@ urlpatterns = [
         name="registry-mapping-set-mappings",
     ),
     path("mappings/", views.MappingListView.as_view(), name="registry-mapping-list"),
+    path(
+        "mappings/<int:pk>/",
+        views.MappingDetailView.as_view(),
+        name="registry-mapping-detail",
+    ),
     path("terms/", views.TermListView.as_view(), name="registry-term-list"),
     path(
         "terms/<int:pk>/", views.TermDetailView.as_view(), name="registry-term-detail"

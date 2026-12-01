@@ -121,13 +121,35 @@ class MappingFilter(filters.FilterSet):
     object_source = filters.CharFilter(
         field_name="mapping_set__object_source", lookup_expr="iexact"
     )
+    object_prefix = filters.CharFilter(
+        field_name="object__prefix",
+        lookup_expr="iexact",
+        help_text="CURIE prefix of the object, e.g. OMOP.",
+    )
     term_level = filters.ChoiceFilter(
         field_name="subject__ext_term_level", choices=TermLevel.choices
+    )
+    latest = filters.BooleanFilter(
+        method="filter_latest",
+        help_text="Only mappings in the highest PUBLISHED version of each set.",
     )
 
     class Meta:
         model = Mapping
         fields: list[str] = []
+
+    def filter_latest(self, queryset, name, value):
+        if not value:
+            return queryset
+        newest = (
+            MappingSet.objects.filter(
+                series_id=OuterRef("mapping_set__series_id"),
+                status_id=Status.PUBLISHED,
+            )
+            .order_by(version_order().desc(), "-created_at", "-pk")
+            .values("pk")[:1]
+        )
+        return queryset.filter(mapping_set_id=Subquery(newest))
 
     def filter_q(self, queryset, name, value):
         # Resolve q to terms first (trigram scan on the small Term table, using
