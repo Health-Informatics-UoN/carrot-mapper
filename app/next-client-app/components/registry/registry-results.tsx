@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type {
   Mapping,
-  MappingSetSummary,
+  MappingSet,
   View,
 } from "@/types/mapping-registry";
 import { getMappingColumns } from "./mapping-columns";
@@ -20,7 +20,7 @@ type RegistryResultsProps = {
   /** Current page of mappings. */
   mappings: Mapping[];
   /** Current page of mapping sets. */
-  mappingSets: MappingSetSummary[];
+  mappingSets: MappingSet[];
   /** Total matching records across all pages, for the active view. */
   total: number;
   /** Whether mappings from older mapping set versions are listed too. */

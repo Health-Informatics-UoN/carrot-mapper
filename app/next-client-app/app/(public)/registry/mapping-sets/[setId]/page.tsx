@@ -6,13 +6,17 @@ import {
   getMappingSetSeriesVersions,
 } from "@/api/registry";
 import { MappingSetSeriesDetails } from "@/components/registry/mapping-set-series-details";
-import { toSeries } from "@/lib/registry/adapters";
+import { orderVersions } from "@/lib/registry/format";
 
 // Shared by generateMetadata and the page within one request.
 const loadSeries = cache(async (setId: string) => {
   const series = await getMappingSetSeries(setId);
   if (!series) return null;
-  return toSeries(series, await getMappingSetSeriesVersions(setId));
+  const versions = orderVersions(
+    series,
+    await getMappingSetSeriesVersions(setId),
+  );
+  return { series, versions };
 });
 
 export async function generateMetadata({
@@ -21,10 +25,10 @@ export async function generateMetadata({
   params: Promise<{ setId: string }>;
 }): Promise<Metadata> {
   const { setId } = await params;
-  const series = await loadSeries(setId);
+  const loaded = await loadSeries(setId);
   return {
-    title: series
-      ? `${series.title} — Carrot Mappings Registry`
+    title: loaded
+      ? `${loaded.versions[0]?.title ?? loaded.series.set_uri} — Carrot Mappings Registry`
       : "Mapping set — Carrot Mappings Registry",
   };
 }
@@ -35,8 +39,13 @@ export default async function RegistryMappingSetDetailPage({
   params: Promise<{ setId: string }>;
 }) {
   const { setId } = await params;
-  const series = await loadSeries(setId);
-  if (!series) notFound();
+  const loaded = await loadSeries(setId);
+  if (!loaded) notFound();
 
-  return <MappingSetSeriesDetails series={series} />;
+  return (
+    <MappingSetSeriesDetails
+      series={loaded.series}
+      versions={loaded.versions}
+    />
+  );
 }

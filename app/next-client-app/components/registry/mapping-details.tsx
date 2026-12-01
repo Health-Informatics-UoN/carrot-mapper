@@ -10,8 +10,17 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import {
+  conceptId,
+  formatDate,
+  orDash,
+  predicateLabel,
+  termLabel,
+  vocabulary,
+  vocabularyVersion,
+} from "@/lib/registry/format";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
-import type { Mapping, MappingSet } from "@/types/mapping-registry";
+import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
 
@@ -21,9 +30,9 @@ export function MappingDetails({
   newerVersion,
 }: {
   mapping: Mapping;
-  parentSet?: MappingSet;
+  parentSet?: MappingSetDetail;
   /** The set's latest version, when this mapping is from an older one. */
-  newerVersion?: MappingSet;
+  newerVersion?: MappingSetDetail;
 }) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 py-6">
@@ -31,7 +40,7 @@ export function MappingDetails({
         {parentSet ? (
           <Link
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-            href={mappingSetVersionHref(parentSet.seriesId, parentSet.id)}
+            href={mappingSetVersionHref(parentSet.series, parentSet.id)}
           >
             <ArrowLeft className="size-4" /> Back to mapping set{" "}
             {parentSet.title}
@@ -55,16 +64,16 @@ export function MappingDetails({
             <AlertTitle>From an older version of this mapping set</AlertTitle>
             <AlertDescription>
               <p>
-                This mapping was published in v{mapping.mappingSetVersion}.{" "}
-                {newerVersion.title} is now at{" "}
+                This mapping was published in v{mapping.mapping_set.set_version}
+                . {newerVersion.title} is now at{" "}
                 <Link
                   className="font-medium underline underline-offset-4"
                   href={mappingSetVersionHref(
-                    newerVersion.seriesId,
+                    newerVersion.series,
                     newerVersion.id,
                   )}
                 >
-                  v{newerVersion.version}
+                  v{newerVersion.set_version}
                 </Link>
                 .
               </p>
@@ -78,10 +87,10 @@ export function MappingDetails({
                 Source term
               </p>
               <h1 className="mt-1 text-lg font-semibold">
-                {mapping.sourceTerm}
+                {termLabel(mapping.subject)}
               </h1>
               <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                {mapping.subjectId}
+                {mapping.subject.canonical_iri}
               </p>
             </div>
             <div
@@ -96,10 +105,11 @@ export function MappingDetails({
                 OMOP concept
               </p>
               <p className="mt-1 text-base font-semibold">
-                {mapping.targetConcept}
+                {mapping.object.label || mapping.object.canonical_iri}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                OMOP concept ID: {mapping.conceptId} · {mapping.vocabulary}
+                OMOP concept ID: {conceptId(mapping.object)} ·{" "}
+                {vocabulary(mapping)}
               </p>
             </div>
           </div>
@@ -108,14 +118,23 @@ export function MappingDetails({
         <div>
           <h2 className="mb-3 text-lg font-semibold">Mapping metadata</h2>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Detail label="Predicate" value={mapping.predicate} />
-            <Detail label="Justification" value={mapping.justification} />
+            <Detail label="Predicate" value={predicateLabel(mapping)} />
+            <Detail
+              label="Justification"
+              value={mapping.mapping_justification}
+            />
             <Detail
               label="Vocabulary version"
-              value={mapping.vocabularyVersion}
+              value={vocabularyVersion(mapping)}
             />
-            <Detail label="Published on" value={mapping.publishedAt} />
-            <Detail label="Canonical IRI" value={mapping.canonicalIri} />
+            <Detail
+              label="Published on"
+              value={formatDate(mapping.mapping_set.published_at)}
+            />
+            <Detail
+              label="Canonical IRI"
+              value={mapping.subject.canonical_iri}
+            />
           </dl>
         </div>
 
@@ -129,10 +148,10 @@ export function MappingDetails({
                 href={
                   parentSet
                     ? mappingSetVersionHref(
-                        mapping.seriesId,
-                        mapping.mappingSetId,
+                        mapping.mapping_set.series,
+                        mapping.mapping_set.id,
                       )
-                    : `${mappingSetVersionHref(mapping.seriesId, mapping.mappingSetId)}?fromMapping=${encodeURIComponent(mapping.id)}`
+                    : `${mappingSetVersionHref(mapping.mapping_set.series, mapping.mapping_set.id)}?fromMapping=${encodeURIComponent(mapping.id)}`
                 }
               >
                 <Layers className="size-4" /> View mapping set
@@ -140,10 +159,16 @@ export function MappingDetails({
             </Button>
           </div>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Detail label="Published by" value={mapping.publisher} />
-            <Detail label="Mapping set" value={mapping.mappingSet} />
-            <Detail label="Version" value={mapping.mappingSetVersion} />
-            <Detail label="License" value={mapping.license} />
+            <Detail
+              label="Published by"
+              value={orDash(mapping.mapping_set.publisher)}
+            />
+            <Detail label="Mapping set" value={mapping.mapping_set.title} />
+            <Detail label="Version" value={mapping.mapping_set.set_version} />
+            <Detail
+              label="License"
+              value={orDash(mapping.mapping_set.license)}
+            />
           </dl>
         </div>
       </div>

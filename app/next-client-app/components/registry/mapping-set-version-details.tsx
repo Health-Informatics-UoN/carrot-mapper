@@ -2,8 +2,9 @@ import Link from "next/link";
 import { ArrowLeft, Download, Home } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatDate, orDash, termLabel } from "@/lib/registry/format";
 import { mappingSetHref } from "@/lib/registry/urls";
-import type { Mapping, MappingSet } from "@/types/mapping-registry";
+import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
 
@@ -14,7 +15,7 @@ export function MappingSetVersionDetails({
   mappingsPage,
   mappingsTotal,
 }: {
-  mappingSet: MappingSet;
+  mappingSet: MappingSetDetail;
   isLatest: boolean;
   originMapping?: Mapping;
   /** The current page of this version's mappings. */
@@ -34,12 +35,12 @@ export function MappingSetVersionDetails({
             href={`/registry/mappings/${originMapping.id}`}
           >
             <ArrowLeft className="size-4" /> Back to mapping{" "}
-            {originMapping.sourceTerm}
+            {termLabel(originMapping.subject)}
           </Link>
         ) : (
           <Link
             className={backLinkClass}
-            href={mappingSetHref(mappingSet.seriesId)}
+            href={mappingSetHref(mappingSet.series)}
           >
             <ArrowLeft className="size-4" /> All versions of {mappingSet.title}
           </Link>
@@ -57,7 +58,7 @@ export function MappingSetVersionDetails({
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
                 Mapping Set: {mappingSet.title}
                 <span className="text-muted-foreground">
-                  v{mappingSet.version}
+                  v{mappingSet.set_version}
                 </span>
                 {isLatest && <Badge variant="secondary">Latest</Badge>}
               </h1>
@@ -65,10 +66,10 @@ export function MappingSetVersionDetails({
                 {mappingSet.description}
               </p>
             </div>
-            {mappingSet.hasFile && (
+            {mappingSet.has_file && (
               <Button asChild variant="outline" size="sm" className="shrink-0">
                 <a
-                  href={`/api/registry/download/${encodeURIComponent(mappingSet.seriesId)}/${encodeURIComponent(mappingSet.id)}`}
+                  href={`/api/registry/download/${encodeURIComponent(mappingSet.series)}/${encodeURIComponent(mappingSet.id)}`}
                   download
                 >
                   <Download className="size-4" /> Download
@@ -79,10 +80,13 @@ export function MappingSetVersionDetails({
         </div>
 
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Detail label="Published by" value={mappingSet.publisher} />
-          <Detail label="Version" value={mappingSet.version} />
-          <Detail label="License" value={mappingSet.license} />
-          <Detail label="Published on" value={mappingSet.publishedAt} />
+          <Detail label="Published by" value={orDash(mappingSet.publisher)} />
+          <Detail label="Version" value={mappingSet.set_version} />
+          <Detail label="License" value={orDash(mappingSet.license)} />
+          <Detail
+            label="Published on"
+            value={formatDate(mappingSet.published_at)}
+          />
           <Detail label="Mappings" value={String(mappingsTotal)} />
         </dl>
 

@@ -12,11 +12,7 @@ import {
   DEFAULT_PAGE_SIZE,
   PAGE_SIZE_OPTIONS,
 } from "@/constants/mapping-registry";
-import {
-  latestPublishedId,
-  toMapping,
-  toMappingSet,
-} from "@/lib/registry/adapters";
+import { latestPublishedId } from "@/lib/registry/format";
 import { toApiOrdering } from "@/lib/registry/query";
 
 function positiveInt(value: string | undefined, fallback: number) {
@@ -75,15 +71,15 @@ export default async function RegistryMappingSetVersionPage({
 
   const originMapping =
     candidate && candidate.mapping_set.id === version.id
-      ? toMapping(candidate)
+      ? candidate
       : undefined;
 
   return (
     <MappingSetVersionDetails
-      mappingSet={toMappingSet(version)}
+      mappingSet={version}
       isLatest={latestPublishedId(series) === version.id}
       originMapping={originMapping}
-      mappingsPage={mappingsPage.results.map(toMapping)}
+      mappingsPage={mappingsPage.results}
       mappingsTotal={mappingsPage.count}
     />
   );

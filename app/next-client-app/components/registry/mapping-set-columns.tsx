@@ -3,18 +3,17 @@ import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import { formatDate, orDash } from "@/lib/registry/format";
 import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
-import type { MappingSetSummary } from "@/types/mapping-registry";
+import type { MappingSet } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
-export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
+export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
   const sortableHeader = (
     title: string,
     sortName: string,
-  ): ColumnDef<MappingSetSummary>["header"] =>
-    function SortableHeader({
-      column,
-    }: HeaderContext<MappingSetSummary, unknown>) {
+  ): ColumnDef<MappingSet>["header"] =>
+    function SortableHeader({ column }: HeaderContext<MappingSet, unknown>) {
       return (
         <DataTableColumnHeader
           column={column}
@@ -32,38 +31,42 @@ export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
         <div>
           <Button asChild size="sm" variant="link">
             <Link
-              href={mappingSetHref(row.original.seriesId)}
+              href={mappingSetHref(row.original.series)}
               onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
-              aria-label={`View all versions of ${row.original.title}, ${row.original.publisher}`}
+              aria-label={`View all versions of ${row.original.title}, ${orDash(row.original.publisher)}`}
             >
               {row.original.title}
             </Link>
           </Button>
           <Link
-            href={mappingSetVersionHref(row.original.seriesId, row.original.id)}
+            href={mappingSetVersionHref(row.original.series, row.original.id)}
             onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
-            aria-label={`View version ${row.original.version} of ${row.original.title}`}
+            aria-label={`View version ${row.original.set_version} of ${row.original.title}`}
             className="block px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
-            Latest: v{row.original.version}
+            Latest: v{row.original.set_version}
           </Link>
         </div>
       ),
     },
     {
-      accessorKey: "license",
-      header: sortableHeader("License", "license"),
+      id: "license_id",
+      accessorFn: (set) => orDash(set.license),
+      header: sortableHeader("License", "license_id"),
     },
     {
-      accessorKey: "publisher",
-      header: sortableHeader("Published by", "publisher"),
+      id: "publisher__username",
+      accessorFn: (set) => orDash(set.publisher),
+      header: sortableHeader("Published by", "publisher__username"),
     },
     {
-      accessorKey: "publishedAt",
-      header: sortableHeader("Published at", "publishedAt"),
+      id: "published_at",
+      accessorFn: (set) => formatDate(set.published_at),
+      header: sortableHeader("Published at", "published_at"),
     },
     {
-      accessorKey: "versionCount",
+      id: "version_count",
+      accessorFn: (set) => set.version_count ?? 1,
       header: () => (
         <span className="flex items-center justify-center text-center">
           Versions
@@ -71,12 +74,12 @@ export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
       ),
       cell: ({ row }) => (
         <span className="tabular-nums flex items-center justify-center">
-          {row.original.versionCount}
+          {row.original.version_count ?? 1}
         </span>
       ),
     },
     {
-      id: "mappingCount",
+      id: "mapping_count",
       header: () => (
         <span className="flex items-center justify-center text-center">
           Mappings count
@@ -85,7 +88,7 @@ export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
       enableSorting: false,
       cell: ({ row }) => (
         <span className="tabular-nums flex items-center justify-center">
-          {row.original.mappingCount}
+          {row.original.mapping_count}
         </span>
       ),
     },

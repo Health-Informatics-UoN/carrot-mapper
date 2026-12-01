@@ -2,17 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DEFAULT_PAGE_SIZE,
+  DEFAULT_SEARCH_FIELD,
   PAGE_SIZE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
   SEARCH_FIELDS,
   SET_SEARCH_FIELDS,
 } from "@/constants/mapping-registry";
 import { getRegistryMappings, getRegistryMappingSets } from "@/api/registry";
-import { toMapping, toMappingSetSummary } from "@/lib/registry/adapters";
 import { toApiOrdering, toApiSearch } from "@/lib/registry/query";
 import type {
   Mapping,
-  MappingSetSummary,
+  MappingSet,
   SearchField,
   View,
 } from "@/types/mapping-registry";
@@ -30,7 +30,7 @@ export function useRegistrySearch(view: View = "mappings") {
   const field =
     urlField && validFields.includes(urlField)
       ? urlField
-      : ((view === "mappings" ? "sourceTerm" : "mappingSet") as SearchField);
+      : DEFAULT_SEARCH_FIELD;
 
   const rawPage = Number(searchParams.get("p"));
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
@@ -95,7 +95,7 @@ export function useRegistrySearch(view: View = "mappings") {
   const [results, setResults] = useState<{
     key: string;
     mappings: Mapping[];
-    mappingSets: MappingSetSummary[];
+    mappingSets: MappingSet[];
     total: number;
   } | null>(null);
 
@@ -113,7 +113,7 @@ export function useRegistrySearch(view: View = "mappings") {
   useEffect(() => {
     let cancelled = false;
     const params = {
-      ...toApiSearch(field, activeQuery, view),
+      ...toApiSearch(field, activeQuery),
       p: page,
       page_size: pageSize,
       ordering,
@@ -124,13 +124,13 @@ export function useRegistrySearch(view: View = "mappings") {
     const load =
       view === "mappings"
         ? getRegistryMappings(params).then((res) => ({
-            mappings: res.results.map(toMapping),
+            mappings: res.results,
             mappingSets: [],
             total: res.count,
           }))
         : getRegistryMappingSets(params).then((res) => ({
             mappings: [],
-            mappingSets: res.results.map(toMappingSetSummary),
+            mappingSets: res.results,
             total: res.count,
           }));
     load
@@ -153,10 +153,7 @@ export function useRegistrySearch(view: View = "mappings") {
 
   function changeField(nextField: SearchField) {
     pushUrl({
-      field:
-        nextField === (view === "mappings" ? "sourceTerm" : "mappingSet")
-          ? null
-          : nextField,
+      field: nextField === DEFAULT_SEARCH_FIELD ? null : nextField,
       p: 1,
     });
   }

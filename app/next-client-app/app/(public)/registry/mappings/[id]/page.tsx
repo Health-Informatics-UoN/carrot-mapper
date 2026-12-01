@@ -7,11 +7,7 @@ import {
   getRegistryMapping,
 } from "@/api/registry";
 import { MappingDetails } from "@/components/registry/mapping-details";
-import {
-  latestPublishedId,
-  toMapping,
-  toMappingSet,
-} from "@/lib/registry/adapters";
+import { latestPublishedId, termLabel } from "@/lib/registry/format";
 
 // Shared by generateMetadata and the page within one request.
 const loadMapping = cache((id: string) => getRegistryMapping(id));
@@ -25,7 +21,7 @@ export async function generateMetadata({
   const mapping = await loadMapping(id);
   return {
     title: mapping
-      ? `${toMapping(mapping).sourceTerm} — Carrot Mappings Registry`
+      ? `${termLabel(mapping.subject)} — Carrot Mappings Registry`
       : "Mapping — Carrot Mappings Registry",
   };
 }
@@ -39,29 +35,29 @@ export default async function RegistryMappingDetailPage({
 }) {
   const { id } = await params;
   const { fromMappingSet } = await searchParams;
-  const apiMapping = await loadMapping(id);
-  if (!apiMapping) notFound();
-  const mapping = toMapping(apiMapping);
+  const mapping = await loadMapping(id);
+  if (!mapping) notFound();
+  const { id: versionId, series: seriesId } = mapping.mapping_set;
 
   const [parent, series] = await Promise.all([
-    fromMappingSet === mapping.mappingSetId
-      ? getMappingSetVersion(mapping.seriesId, mapping.mappingSetId)
+    fromMappingSet === versionId
+      ? getMappingSetVersion(seriesId, versionId)
       : Promise.resolve(null),
-    getMappingSetSeries(mapping.seriesId),
+    getMappingSetSeries(seriesId),
   ]);
 
   // Point at the latest published version when this mapping is in an older one.
   const latestId = latestPublishedId(series);
   const newerVersion =
-    latestId && latestId !== mapping.mappingSetId
-      ? await getMappingSetVersion(mapping.seriesId, latestId)
+    latestId && latestId !== versionId
+      ? await getMappingSetVersion(seriesId, latestId)
       : null;
 
   return (
     <MappingDetails
       mapping={mapping}
-      parentSet={parent ? toMappingSet(parent) : undefined}
-      newerVersion={newerVersion ? toMappingSet(newerVersion) : undefined}
+      parentSet={parent ?? undefined}
+      newerVersion={newerVersion ?? undefined}
     />
   );
 }

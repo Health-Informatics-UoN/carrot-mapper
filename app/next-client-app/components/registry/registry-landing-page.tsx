@@ -5,18 +5,19 @@ import { useRouter } from "next/navigation";
 import { RegistryHero } from "./registry-hero";
 import { RegistryLandingActions } from "./registry-landing-actions";
 import { RegistrySearchBar } from "./registry-search-bar";
+import { DEFAULT_SEARCH_FIELD } from "@/constants/mapping-registry";
 import type { SearchField } from "@/types/mapping-registry";
 
 export function RegistryLandingPage() {
   const router = useRouter();
-  const [field, setField] = useState<SearchField>("sourceTerm");
+  const [field, setField] = useState<SearchField>(DEFAULT_SEARCH_FIELD);
   const [query, setQuery] = useState("");
 
   function submitSearch() {
     const params = new URLSearchParams();
     const trimmed = query.trim();
     if (trimmed) params.set("q", trimmed);
-    if (field !== "sourceTerm") params.set("field", field);
+    if (field !== DEFAULT_SEARCH_FIELD) params.set("field", field);
     const search = params.toString();
     router.push(`/registry/mappings${search ? `?${search}` : ""}`);
   }

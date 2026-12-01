@@ -1,63 +1,18 @@
+/** Registry API filter a search box value is sent as. */
 export type SearchField =
-  | "sourceTerm"
-  | "conceptId"
-  | "mappingSet"
-  | "vocabulary"
-  | "canonicalIri"
-  | "license"
+  | "q"
+  | "object_id"
+  | "subject_id"
+  | "object_prefix"
   | "predicate"
-  | "justification";
+  | "justification"
+  | "license";
 
-export type SearchFieldOption = { value: SearchField; label: string };
-
-export type Mapping = {
-  id: string;
-  /** Id of the mapping set version this mapping was published in. */
-  mappingSetId: string;
-  /** Id of the mapping set (series) that version belongs to. */
-  seriesId: string;
-  sourceTerm: string;
-  subjectId: string;
-  canonicalIri: string;
-  targetConcept: string;
-  conceptId: string;
-  vocabulary: string;
-  vocabularyVersion: string;
-  publisher: string;
-  mappingSet: string;
-  mappingSetVersion: string;
-  predicate: string;
-  justification: string;
-  license: string;
-  publishedAt: string;
-};
-
-/** One published version of a mapping set. */
-export type MappingSet = {
-  id: string;
-  seriesId: string;
-  title: string;
-  version: string;
-  publisher: string;
-  license: string;
-  publishedAt: string;
-  description: string;
-  /** How many mappings this version holds. */
-  mappingCount: number;
-  /** Whether an SSSOM file can be downloaded for this version. */
-  hasFile: boolean;
-};
-
-/** A mapping set's row in the list: its latest version plus a version count. */
-export type MappingSetSummary = MappingSet & { versionCount: number };
-
-/** A mapping set and all of its published versions, newest first. */
-export type MappingSetSeries = {
-  id: string;
-  title: string;
-  publisher: string;
-  description: string;
-  versions: MappingSet[];
+export type SearchFieldOption = {
+  value: SearchField;
+  label: string;
+  /** Cycled through the search box placeholder. */
+  examples: string[];
 };
 
 export type View = "mappings" | "sets";
@@ -70,8 +25,9 @@ export type RegistryStats = {
 };
 
 /* ---- Registry API (Django `/api/v2/registry/`) response shapes ---- */
+/* These mirror the serializers in app/api/registry/serializers.py. */
 
-export type ApiTerm = {
+export type Term = {
   id: number;
   canonical_iri: string;
   label: string;
@@ -85,7 +41,7 @@ export type ApiTerm = {
   ext_source_value: string;
 };
 
-export type ApiMappingSetBrief = {
+export type MappingSetBrief = {
   id: string;
   series: string;
   set_uri: string;
@@ -99,13 +55,13 @@ export type ApiMappingSetBrief = {
   published_at: string | null;
 };
 
-export type ApiMapping = {
+export type Mapping = {
   id: number;
-  mapping_set: ApiMappingSetBrief;
-  subject: ApiTerm;
+  mapping_set: MappingSetBrief;
+  subject: Term;
   predicate: string;
   predicate_modifier: "" | "Not";
-  object: ApiTerm;
+  object: Term;
   mapping_justification: string;
   mapping_cardinality: string;
   confidence: number | null;
@@ -115,7 +71,7 @@ export type ApiMapping = {
   comment: string;
 };
 
-export type ApiMappingSetListItem = {
+export type MappingSet = {
   id: string;
   series: string;
   set_uri: string;
@@ -138,20 +94,23 @@ export type ApiMappingSetListItem = {
   version_count?: number;
 };
 
-export type ApiMappingSetDetail = ApiMappingSetListItem & {
+export type MappingSetDetail = MappingSet & {
   subject_count: number;
   object_count: number;
   has_file: boolean;
 };
 
-export type ApiMappingSetSeries = {
+export type MappingSetSeries = {
   id: string;
   set_uri: string;
   source_scan_report: number | null;
   created_at: string;
   /** Versions the caller may see, highest version first. */
-  versions: ApiMappingSetBrief[];
+  versions: MappingSetBrief[];
 };
 
 /** Query parameters accepted by the registry list endpoints. */
-export type RegistryListParams = Record<string, string | number | boolean | undefined>;
+export type RegistryListParams = Record<
+  string,
+  string | number | boolean | undefined
+>;

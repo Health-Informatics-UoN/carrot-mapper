@@ -3,6 +3,12 @@ import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import {
+  conceptId,
+  orDash,
+  termLabel,
+  vocabulary,
+} from "@/lib/registry/format";
 import type { Mapping } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
@@ -30,8 +36,9 @@ export function getMappingColumns({
 
   const columns: ColumnDef<Mapping>[] = [
     {
-      accessorKey: "sourceTerm",
-      header: sortableHeader("Source term", "sourceTerm"),
+      id: "subject__label",
+      accessorFn: (mapping) => termLabel(mapping.subject),
+      header: sortableHeader("Source term", "subject__label"),
       cell: ({ row }) => (
         <div className="text-left">
           <Button asChild size="sm" variant="link">
@@ -46,41 +53,50 @@ export function getMappingColumns({
                   ? undefined
                   : () => rememberResultsUrl(RESULTS_URL_KEYS.mappings)
               }
-              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
+              aria-label={`View details for ${termLabel(row.original.subject)}, ${orDash(row.original.mapping_set.publisher)}`}
             >
-              {row.original.sourceTerm}
+              {termLabel(row.original.subject)}
             </Link>
           </Button>
         </div>
       ),
     },
     {
-      accessorKey: "targetConcept",
-      header: sortableHeader("Target concept", "targetConcept"),
+      id: "object__label",
+      accessorFn: (mapping) =>
+        mapping.object.label || mapping.object.canonical_iri,
+      header: sortableHeader("Target concept", "object__label"),
     },
     {
-      accessorKey: "conceptId",
-      header: sortableHeader("Concept ID", "conceptId"),
-      cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.conceptId}</span>
+      id: "object__canonical_iri",
+      accessorFn: (mapping) => conceptId(mapping.object),
+      header: sortableHeader("Concept ID", "object__canonical_iri"),
+      cell: ({ getValue }) => (
+        <span className="font-mono text-xs">{getValue<string>()}</span>
       ),
     },
     {
-      accessorKey: "vocabulary",
-      header: sortableHeader("Vocabulary", "vocabulary"),
+      id: "object__prefix",
+      accessorFn: vocabulary,
+      header: sortableHeader("Vocabulary", "object__prefix"),
     },
     {
-      accessorKey: "publisher",
-      header: sortableHeader("Published by", "publisher"),
+      id: "mapping_set__publisher__username",
+      accessorFn: (mapping) => orDash(mapping.mapping_set.publisher),
+      header: sortableHeader(
+        "Published by",
+        "mapping_set__publisher__username",
+      ),
     },
     {
-      accessorKey: "mappingSet",
-      header: sortableHeader("Mapping set", "mappingSet"),
+      id: "mapping_set__title",
+      accessorFn: (mapping) => mapping.mapping_set.title,
+      header: sortableHeader("Mapping set", "mapping_set__title"),
       cell: ({ row }) => (
         <div className="max-w-52 whitespace-normal">
-          {row.original.mappingSet}
+          {row.original.mapping_set.title}
           <span className="block text-xs text-muted-foreground">
-            v{row.original.mappingSetVersion}
+            v{row.original.mapping_set.set_version}
           </span>
         </div>
       ),
@@ -88,9 +104,10 @@ export function getMappingColumns({
   ];
 
   if (!fromMappingSetId) return columns;
-  const sharedBySet = new Set(["publisher", "mappingSet"]);
-  return columns.filter(
-    (column) =>
-      !("accessorKey" in column && sharedBySet.has(String(column.accessorKey))),
-  );
+  // Every row of one set version shares these.
+  const sharedBySet = new Set([
+    "mapping_set__publisher__username",
+    "mapping_set__title",
+  ]);
+  return columns.filter((column) => !sharedBySet.has(column.id ?? ""));
 }

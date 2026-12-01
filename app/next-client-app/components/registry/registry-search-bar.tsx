@@ -9,11 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTypewriterPlaceholder } from "@/lib/hooks/useTypewriterPlaceholder";
-import {
-  SEARCH_EXAMPLES,
-  SEARCH_FIELDS,
-  SET_SEARCH_FIELDS,
-} from "@/constants/mapping-registry";
+import { SEARCH_FIELDS, SET_SEARCH_FIELDS } from "@/constants/mapping-registry";
 import type { SearchField, View } from "@/types/mapping-registry";
 
 type RegistrySearchBarProps = {
@@ -34,8 +30,10 @@ export function RegistrySearchBar({
   onQueryChange,
   mode = "live",
 }: RegistrySearchBarProps) {
-  const example = useTypewriterPlaceholder(SEARCH_EXAMPLES[field]);
   const fieldOptions = view === "mappings" ? SEARCH_FIELDS : SET_SEARCH_FIELDS;
+  const example = useTypewriterPlaceholder(
+    fieldOptions.find((option) => option.value === field)?.examples ?? [],
+  );
 
   return (
     <div className="space-y-2">
