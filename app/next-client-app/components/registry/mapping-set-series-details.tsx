@@ -32,11 +32,9 @@ export function MappingSetSeriesDetails({
         </Link>
       </div>
       <div className="space-y-5">
+        <h2 className="text-lg font-semibold">Mapping set details</h2>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Detail
-            label="Mapping set title"
-            value={latest.title ?? series.set_uri}
-          />
+          <Detail label="Title" value={latest.title ?? series.set_uri} />
           {latest?.description ? (
             <Detail label="Description" value={latest.description} />
           ) : null}

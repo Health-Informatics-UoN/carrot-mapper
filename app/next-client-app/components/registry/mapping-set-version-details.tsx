@@ -53,8 +53,9 @@ export function MappingSetVersionDetails({
         </Link>
       </div>
       <div className="space-y-5">
+        <h2 className="text-lg font-semibold">Mapping set version details</h2>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Detail label="Mapping set title" value={mappingSet.title} />
+          <Detail label="Title" value={mappingSet.title} />
           {mappingSet.description ? (
             <Detail label="Description" value={mappingSet.description} />
           ) : null}
