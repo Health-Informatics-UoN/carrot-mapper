@@ -85,7 +85,7 @@ export function getMappingSetColumns(): ColumnDef<MappingSetSummary>[] {
       enableSorting: false,
       cell: ({ row }) => (
         <span className="tabular-nums flex items-center justify-center">
-          {row.original.mappings.length}
+          {row.original.mappingCount}
         </span>
       ),
     },

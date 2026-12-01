@@ -46,7 +46,7 @@ export function getMappingSetVersionColumns(
       ),
       cell: ({ row }) => (
         <span className="flex items-center justify-center tabular-nums">
-          {row.original.mappings.length}
+          {row.original.mappingCount}
         </span>
       ),
     },

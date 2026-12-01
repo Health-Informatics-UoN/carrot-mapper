@@ -65,14 +65,16 @@ export function MappingSetVersionDetails({
                 {mappingSet.description}
               </p>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-            >
-              <Download className="size-4" /> Download
-            </Button>
+            {mappingSet.hasFile && (
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <a
+                  href={`/api/registry/download/${encodeURIComponent(mappingSet.seriesId)}/${encodeURIComponent(mappingSet.id)}`}
+                  download
+                >
+                  <Download className="size-4" /> Download
+                </a>
+              </Button>
+            )}
           </div>
         </div>
 
