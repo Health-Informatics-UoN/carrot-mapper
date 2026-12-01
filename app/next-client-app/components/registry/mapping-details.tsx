@@ -1,87 +1,23 @@
 import Link from "next/link";
-import { Fragment, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, Home, Layers } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import {
-  EMPTY,
   conceptId,
   formatDate,
   justificationLabel,
-  listOrDash,
   orDash,
   predicateLabel,
   termLabel,
   vocabulary,
-  vocabularyVersion,
 } from "@/lib/registry/format";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
 import { NewerVersionAlert } from "./newer-version-alert";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div>
-      <h2 className="mb-3 text-lg font-semibold">{title}</h2>
-      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</dl>
-    </div>
-  );
-}
-
-/** Details that are only worth a row when they have a value. */
-function optional(details: [label: string, value: string][]) {
-  return details
-    .filter(([, value]) => value)
-    .map(([label, value]) => (
-      <Detail key={label} label={label} value={value} />
-    ));
-}
-
-const slotValue = (value: unknown) =>
-  typeof value === "string" ? value : JSON.stringify(value);
-
-/** The mapping as SSSOM slot/value pairs, leaving out empty slots. */
-function sssomRecord(mapping: Mapping): [string, string][] {
-  const { subject, object } = mapping;
-  const slots: [string, unknown][] = [
-    ["subject_id", subject.canonical_iri],
-    ["subject_label", subject.label],
-    ["subject_type", subject.type],
-    ["subject_category", subject.category],
-    ["predicate_id", mapping.predicate],
-    ["predicate_modifier", mapping.predicate_modifier],
-    ["object_id", object.canonical_iri],
-    ["object_label", object.label],
-    ["object_type", object.type],
-    ["object_category", object.category],
-    ["mapping_justification", mapping.mapping_justification],
-    ["mapping_cardinality", mapping.mapping_cardinality],
-    ["confidence", mapping.confidence],
-    ["author_id", mapping.author_ids.join("|")],
-    ["author_label", mapping.author_labels.join("|")],
-    ["creator_id", mapping.creator_ids.join("|")],
-    ["creator_label", mapping.creator_labels.join("|")],
-    ["reviewer_id", mapping.reviewer_ids.join("|")],
-    ["mapping_date", mapping.mapping_date],
-    ["publication_date", mapping.publication_date],
-    ["mapping_source", mapping.mapping_source],
-    ["mapping_provider", mapping.mapping_provider],
-    ["comment", mapping.comment],
-    ["other", mapping.other],
-    ["ext_source_field", subject.ext_source_field],
-    ["ext_source_value", subject.ext_source_value],
-    ["ext_term_level", subject.ext_term_level],
-    ...Object.entries(mapping.extra_metadata),
-  ];
-  return slots
-    .filter(
-      ([, value]) => value !== null && value !== undefined && value !== "",
-    )
-    .map(([slot, value]) => [slot, slotValue(value)]);
-}
+import { Section, optional, slotValue } from "./mapping-details-helpers";
 
 export function MappingDetails({
   mapping,
@@ -178,6 +114,20 @@ export function MappingDetails({
           </div>
         </div>
 
+        <Section title="Subject">
+          <Detail
+            label="Label"
+            value={termLabel(subject)}
+            hint={subject.canonical_iri}
+          />
+          {optional([
+            ["Source field in Carrot Mapper", subject.ext_source_field],
+            ["Source value in Carrot Mapper", subject.ext_source_value],
+            ["Type", subject.type],
+            ["Category", subject.category],
+          ])}
+        </Section>
+
         <Section title="Mapping">
           <Detail
             label="Predicate"
@@ -189,61 +139,26 @@ export function MappingDetails({
             value={justificationLabel(mapping)}
             hint={mapping.mapping_justification}
           />
-          <Detail
-            label="Cardinality"
-            value={orDash(mapping.mapping_cardinality)}
-          />
-          <Detail
-            label="Confidence"
-            value={
-              mapping.confidence != null ? String(mapping.confidence) : EMPTY
-            }
-          />
-          <Detail
-            label="Mapping date"
-            value={formatDate(mapping.mapping_date)}
-          />
-          <Detail
-            label="Authors"
-            value={listOrDash(mapping.author_ids, mapping.author_labels)}
-          />
           {optional([
+            ["Mapping date", formatDate(mapping.mapping_date)],
             [
-              "Creators",
-              mapping.creator_ids.length
-                ? listOrDash(mapping.creator_ids, mapping.creator_labels)
+              "Cardinality",
+              mapping.mapping_cardinality != null
+                ? mapping.mapping_cardinality
                 : "",
             ],
             [
-              "Reviewers",
-              mapping.reviewer_ids.length
-                ? listOrDash(mapping.reviewer_ids)
-                : "",
+              "Confidence",
+              mapping.confidence != null ? String(mapping.confidence) : "",
             ],
+            ["Author IDs", mapping.author_ids.join("|")],
+            ["Author labels", mapping.author_labels.join("|")],
+            ["Creator IDs", mapping.creator_ids.join("|")],
+            ["Creator labels", mapping.creator_labels.join("|")],
             ["Publication date", mapping.publication_date ?? ""],
             ["Mapping source", mapping.mapping_source],
             ["Mapping provider", mapping.mapping_provider],
             ["Comment", mapping.comment],
-          ])}
-        </Section>
-
-        <Section title="Subject">
-          <Detail
-            label="Label"
-            value={termLabel(subject)}
-            hint={subject.canonical_iri}
-          />
-          {optional([
-            ["Source field", subject.ext_source_field],
-            ["Source value", subject.ext_source_value],
-            [
-              "Term level",
-              subject.ext_term_level
-                ? subject.ext_term_level.toLowerCase()
-                : "",
-            ],
-            ["Type", subject.type],
-            ["Category", subject.category],
           ])}
         </Section>
 
@@ -254,16 +169,12 @@ export function MappingDetails({
             hint={object.canonical_iri}
           />
           <Detail label="OMOP concept ID" value={conceptId(object)} />
-          <Detail
-            label="OMOP vocabulary"
-            value={vocabulary(mapping)}
-            hint={mapping.other}
-          />
-          <Detail label="Domain" value={orDash(object.category)} />
+          <Detail label="OMOP vocabulary" value={vocabulary(mapping)} />
+          <Detail label="Category" value={orDash(object.category)} />
           {optional([["Type", object.type]])}
           <Detail
-            label="Vocabulary version"
-            value={vocabularyVersion(mapping)}
+            label="Object source version"
+            value={object.object_source_version}
           />
         </Section>
 
@@ -274,20 +185,6 @@ export function MappingDetails({
             ))}
           </Section>
         )}
-
-        <details className="rounded-lg border px-4 py-3">
-          <summary className="cursor-pointer text-sm font-medium">
-            SSSOM record
-          </summary>
-          <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-xs">
-            {sssomRecord(mapping).map(([slot, value]) => (
-              <Fragment key={slot}>
-                <dt className="text-muted-foreground">{slot}</dt>
-                <dd className="break-all">{value}</dd>
-              </Fragment>
-            ))}
-          </dl>
-        </details>
 
         <div className="border-t pt-5">
           <div className="flex items-center justify-between mb-3">
