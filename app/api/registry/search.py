@@ -56,6 +56,14 @@ def search_terms(qs: QuerySet[Term], q: str | None) -> QuerySet[Term]:
     )
 
 
+def search_term_labels(qs: QuerySet[Term], q: str | None) -> QuerySet[Term]:
+    """Filter ``qs`` to terms whose label prefix- or trigram-matches ``q``."""
+    q = _clean(q)
+    if not q:
+        return qs
+    return qs.filter(Q(label__istartswith=q) | Q(label__trigram_word_similar=q))
+
+
 def search_mapping_sets(
     qs: QuerySet[MappingSet], q: str | None
 ) -> QuerySet[MappingSet]:

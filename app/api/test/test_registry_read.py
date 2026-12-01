@@ -491,6 +491,25 @@ class TestRegistryUiSupport(RegistryReadTestBase):
         r = self.get("mappings/", object_prefix="omop")
         self.assertEqual(self.ids(r), [self.m3.id])
 
+    def test_subject_prefix_filter(self):
+        r = self.get("mappings/", subject_prefix="CARROT")
+        self.assertCountEqual(self.ids(r), [self.m1.id, self.m2.id, self.m3.id])
+        r = self.get("mappings/", subject_prefix="omop")
+        self.assertEqual(self.ids(r), [])
+
+    def test_subject_label_filter_matches_subject_only(self):
+        r = self.get("mappings/", subject_label="gender")
+        self.assertEqual(self.ids(r), [self.m3.id])
+        # "diabetes" is an object label, not a subject label.
+        r = self.get("mappings/", subject_label="diabetes")
+        self.assertEqual(self.ids(r), [])
+
+    def test_object_label_filter_matches_object_only(self):
+        r = self.get("mappings/", object_label="diabetes")
+        self.assertCountEqual(self.ids(r), [self.m1.id, self.m2.id])
+        r = self.get("mappings/", object_label="gender")
+        self.assertEqual(self.ids(r), [])
+
     def test_mappings_latest_filter(self):
         r = self.get("mappings/", latest="true")
         self.assertCountEqual(self.ids(r), [self.m2.id, self.m3.id])
