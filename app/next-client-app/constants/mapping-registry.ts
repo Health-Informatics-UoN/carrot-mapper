@@ -1,24 +1,24 @@
 import type { CSSProperties } from "react";
-import type { SearchFieldOption } from "../types/mapping-registry";
+import type {
+  SearchField,
+  SearchFieldOption,
+  View,
+} from "../types/mapping-registry";
 
 // Only fields the registry API can search or filter on; `value` is the API filter.
 export const SEARCH_FIELDS: SearchFieldOption[] = [
   {
-    value: "q",
-    label: "Source term",
+    value: "subject_label",
+    label: "Subject label",
     examples: ["diabetes", "hypertension", "asthma", "chronic kidney disease"],
   },
   {
-    value: "object_id",
-    label: "OMOP concept ID",
-    examples: ["201820", "8507", "316866"],
+    value: "object_label",
+    label: "Object label",
+    examples: ["Type 2 diabetes mellitus", "Essential hypertension", "Asthma"],
   },
-  { value: "object_prefix", label: "Vocabulary", examples: ["OMOP"] },
-  {
-    value: "subject_id",
-    label: "Canonical IRI",
-    examples: ["carrot:gender/M"],
-  },
+  { value: "subject_prefix", label: "Subject prefix", examples: ["carrot"] },
+  { value: "object_prefix", label: "Object prefix", examples: ["OMOP"] },
   {
     value: "predicate",
     label: "Predicate",
@@ -40,8 +40,23 @@ export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
   { value: "license", label: "License", examples: ["CC-BY-4.0", "CC0-1.0"] },
 ];
 
-/** The field searched when none is chosen. */
-export const DEFAULT_SEARCH_FIELD = "q";
+export const SEARCH_FIELDS_BY_VIEW: Record<View, SearchFieldOption[]> = {
+  mappings: SEARCH_FIELDS,
+  sets: SET_SEARCH_FIELDS,
+};
+
+// The landing page searches either view; the chosen field decides which.
+// Field values must stay unique across both lists.
+export const LANDING_SEARCH_FIELDS: SearchFieldOption[] = [
+  ...SEARCH_FIELDS,
+  ...SET_SEARCH_FIELDS,
+];
+
+/** The field searched in each view when none is chosen. */
+export const DEFAULT_SEARCH_FIELD: Record<View, SearchField> = {
+  mappings: "subject_label",
+  sets: "q",
+};
 
 export const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
 export const DEFAULT_PAGE_SIZE = 10;

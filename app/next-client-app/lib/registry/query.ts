@@ -53,9 +53,5 @@ export function toApiSearch(
 ): RegistryListParams {
   const value = query.trim();
   if (!value) return {};
-  // OMOP concepts are stored as `OMOP:<concept_id>` CURIEs.
-  if (field === "object_id" && !value.includes(":")) {
-    return { object_id: `OMOP:${value}` };
-  }
   return { [field]: value };
 }

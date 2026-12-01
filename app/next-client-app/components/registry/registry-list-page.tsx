@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useRegistrySearch } from "@/lib/hooks/useRegistrySearch";
+import { SEARCH_FIELDS_BY_VIEW } from "@/constants/mapping-registry";
 import type { View } from "@/types/mapping-registry";
 import { RegistryHero } from "./registry-hero";
 import { RegistrySearchBar } from "./registry-search-bar";
@@ -17,7 +18,7 @@ export function RegistryListPage({ view }: { view: View }) {
       <div className="mx-auto w-full max-w-3xl pt-4 pb-5">
         <RegistryHero compact />
         <RegistrySearchBar
-          view={view}
+          fieldOptions={SEARCH_FIELDS_BY_VIEW[view]}
           field={registry.field}
           query={registry.query}
           isLoading={registry.isLoading}

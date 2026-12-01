@@ -1,8 +1,9 @@
 /** Registry API filter a search box value is sent as. */
 export type SearchField =
   | "q"
-  | "object_id"
-  | "subject_id"
+  | "subject_label"
+  | "object_label"
+  | "subject_prefix"
   | "object_prefix"
   | "predicate"
   | "justification"

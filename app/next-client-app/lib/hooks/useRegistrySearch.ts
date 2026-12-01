@@ -5,8 +5,7 @@ import {
   DEFAULT_SEARCH_FIELD,
   PAGE_SIZE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
-  SEARCH_FIELDS,
-  SET_SEARCH_FIELDS,
+  SEARCH_FIELDS_BY_VIEW,
 } from "@/constants/mapping-registry";
 import { getRegistryMappings, getRegistryMappingSets } from "@/api/registry";
 import { toApiOrdering, toApiSearch } from "@/lib/registry/query";
@@ -22,15 +21,12 @@ export function useRegistrySearch(view: View = "mappings") {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const validFields = (
-    view === "mappings" ? SEARCH_FIELDS : SET_SEARCH_FIELDS
-  ).map((field) => field.value);
+  const validFields = SEARCH_FIELDS_BY_VIEW[view].map((field) => field.value);
+  const defaultField = DEFAULT_SEARCH_FIELD[view];
   const rawQuery = searchParams.get("q") ?? "";
   const urlField = searchParams.get("field") as SearchField | null;
   const field =
-    urlField && validFields.includes(urlField)
-      ? urlField
-      : DEFAULT_SEARCH_FIELD;
+    urlField && validFields.includes(urlField) ? urlField : defaultField;
 
   const rawPage = Number(searchParams.get("p"));
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
@@ -153,7 +149,7 @@ export function useRegistrySearch(view: View = "mappings") {
 
   function changeField(nextField: SearchField) {
     pushUrl({
-      field: nextField === DEFAULT_SEARCH_FIELD ? null : nextField,
+      field: nextField === defaultField ? null : nextField,
       p: 1,
     });
   }
