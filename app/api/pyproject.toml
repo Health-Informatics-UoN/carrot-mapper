@@ -11,7 +11,7 @@ requires-python = "~=3.11.0"
 license = "MIT"
 
 dependencies = [
-    "django==5.2.18",
+    "django==5.2.19",
     "openpyxl==3.1.5",
     "django-select2==8.4.8",
     "django-extra-views>=0.16.0,<1.0",
@@ -22,7 +22,7 @@ dependencies = [
     "azure-storage-queue==12.18.1",
     "azure-storage-blob==12.31.1",
     "whitenoise==6.12.0",
-    "gunicorn==26.2.0",
+    "gunicorn==27.0.1",
     "graphviz==0.21",
     "drf-dynamic-fields>=0.4.0,<0.5",
     "django-cors-headers==4.9.0",
