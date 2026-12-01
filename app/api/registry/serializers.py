@@ -234,8 +234,12 @@ class MappingSetDetailSerializer(MappingSetListSerializer):
 class MappingSerializer(serializers.ModelSerializer):
     subject = TermSerializer()
     predicate = serializers.CharField(source="predicate_id")
+    predicate_label = serializers.CharField(source="predicate.label", read_only=True)
     object = TermSerializer()
     mapping_justification = serializers.CharField(source="mapping_justification_id")
+    mapping_justification_label = serializers.CharField(
+        source="mapping_justification.label", read_only=True
+    )
     mapping_set = MappingSetBriefSerializer()
 
     class Meta:
@@ -245,14 +249,22 @@ class MappingSerializer(serializers.ModelSerializer):
             "mapping_set",
             "subject",
             "predicate",
+            "predicate_label",
             "predicate_modifier",
             "object",
             "mapping_justification",
+            "mapping_justification_label",
             "mapping_cardinality",
             "confidence",
             "author_ids",
+            "author_labels",
+            "creator_ids",
+            "creator_labels",
             "reviewer_ids",
             "mapping_date",
+            "publication_date",
+            "mapping_source",
+            "mapping_provider",
             "comment",
             "extra_metadata",
             "other",

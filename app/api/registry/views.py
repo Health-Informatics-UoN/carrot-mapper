@@ -320,7 +320,9 @@ class MappingQuerysetMixin:
     def with_related(qs):
         return qs.select_related(
             "subject",
+            "predicate",
             "object",
+            "mapping_justification",
             "mapping_set",
             "mapping_set__series",
             "mapping_set__publisher",

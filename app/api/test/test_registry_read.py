@@ -472,6 +472,14 @@ class TestRegistryUiSupport(RegistryReadTestBase):
         self.assertEqual(r.data["mapping_set"]["license"], "CC-BY-4.0")
         self.assertEqual(r.data["mapping_set"]["object_source"], "OMOP")
 
+    def test_mapping_includes_predicate_and_justification_labels(self):
+        r = self.get(f"mappings/{self.m3.id}/")
+        self.assertEqual(r.data["predicate_label"], self.m3.predicate.label)
+        self.assertEqual(
+            r.data["mapping_justification_label"],
+            self.m3.mapping_justification.label,
+        )
+
     def test_mapping_detail_follows_set_visibility(self):
         self.assertEqual(self.get(f"mappings/{self.m_withdrawn.id}/").status_code, 200)
         self.assertEqual(self.get(f"mappings/{self.m_draft.id}/").status_code, 404)
