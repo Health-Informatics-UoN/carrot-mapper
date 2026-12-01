@@ -34,10 +34,14 @@ export const SEARCH_FIELDS: SearchFieldOption[] = [
 export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
   {
     value: "q",
-    label: "Mapping set title",
+    label: "Set Title",
     examples: ["Clinical terminology", "Diabetes mappings"],
   },
-  { value: "license", label: "License", examples: ["CC-BY-4.0", "CC0-1.0"] },
+  {
+    value: "license",
+    label: "Set License",
+    examples: ["CC-BY-4.0", "CC0-1.0"],
+  },
 ];
 
 export const SEARCH_FIELDS_BY_VIEW: Record<View, SearchFieldOption[]> = {

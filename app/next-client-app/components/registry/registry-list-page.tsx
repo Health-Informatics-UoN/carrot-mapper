@@ -8,7 +8,6 @@ import type { View } from "@/types/mapping-registry";
 import { RegistryHero } from "./registry-hero";
 import { RegistrySearchBar } from "./registry-search-bar";
 import { RegistryResults } from "./registry-results";
-import { RegistryLandingActions } from "./registry-landing-actions";
 
 export function RegistryListPage({ view }: { view: View }) {
   const router = useRouter();
@@ -25,7 +24,6 @@ export function RegistryListPage({ view }: { view: View }) {
           onFieldChange={registry.changeField}
           onQueryChange={registry.changeQuery}
         />
-        <RegistryLandingActions />
       </div>
 
       <RegistryResults

@@ -1,17 +1,14 @@
 import { useMemo } from "react";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import type {
-  Mapping,
-  MappingSet,
-  View,
-} from "@/types/mapping-registry";
+import type { Mapping, MappingSet, View } from "@/types/mapping-registry";
 import { getMappingColumns } from "./mapping-columns";
 import { getMappingSetColumns } from "./mapping-set-columns";
 import { RegistryResultsLoading } from "./registry-results-loading";
+import Link from "next/link";
 
 type RegistryResultsProps = {
   view: View;
@@ -48,21 +45,36 @@ export function RegistryResults({
   const noun = isMappings ? "published mapping" : "published mapping set";
 
   return (
-    <section className="mx-auto w-full max-w-7xl space-y-4 pb-6">
+    <section
+      className={`mx-auto w-full max-w-7xl pb-6 ${!isMappings ? "space-y-4" : ""}`}
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">
-            {isMappings ? "Mappings" : "Mapping sets"}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {isLoading
-              ? "Searching..."
-              : `${total} ${noun}${total === 1 ? "" : "s"}`}
-            {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
-            {isMappings && !isLoading && !includeOlderVersions
-              ? " in the latest set versions"
-              : ""}
-          </p>
+        <div className="flex items-end justify-between w-full">
+          <div>
+            <h2 className="text-2xl font-semibold">
+              {isMappings ? "Mappings" : "Mapping sets"}
+            </h2>
+
+            <p className="mt-1 text-sm text-muted-foreground">
+              {isLoading
+                ? "Searching..."
+                : `${total} ${noun}${total === 1 ? "" : "s"}`}
+              {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
+              {isMappings && !isLoading && !includeOlderVersions
+                ? " in the latest set versions"
+                : ""}
+            </p>
+          </div>
+          <div>
+            <Link
+              href={`/registry/${isMappings ? "mapping-sets" : "mappings"}`}
+            >
+              <Button variant="outline" size="sm">
+                Browse all {isMappings ? "mapping sets" : "mappings"}{" "}
+                <ArrowRight className="size-4" />
+              </Button>
+            </Link>
+          </div>
         </div>
         {isMappings && (
           <div className="flex items-center gap-2">
