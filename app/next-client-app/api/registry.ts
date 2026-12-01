@@ -3,10 +3,10 @@
 import request from "@/lib/api/request";
 import { ApiError } from "@/lib/api/error";
 import type {
-  ApiMapping,
-  ApiMappingSetDetail,
-  ApiMappingSetListItem,
-  ApiMappingSetSeries,
+  Mapping,
+  MappingSetDetail,
+  MappingSet,
+  MappingSetSeries,
   RegistryListParams,
 } from "@/types/mapping-registry";
 
@@ -138,22 +138,22 @@ async function getOrNull<T>(url: string): Promise<T | null> {
 }
 
 export async function getRegistryMappings(params?: RegistryListParams) {
-  return getPage<ApiMapping>(readKeys.mappings, params);
+  return getPage<Mapping>(readKeys.mappings, params);
 }
 
 export async function getRegistryMapping(id: string) {
   // Mapping ids are integers; anything else can't exist.
   if (!/^\d+$/.test(id)) return null;
-  return getOrNull<ApiMapping>(readKeys.mapping(id));
+  return getOrNull<Mapping>(readKeys.mapping(id));
 }
 
 export async function getRegistryMappingSets(params?: RegistryListParams) {
-  return getPage<ApiMappingSetListItem>(readKeys.mappingSets, params);
+  return getPage<MappingSet>(readKeys.mappingSets, params);
 }
 
 export async function getMappingSetSeries(seriesId: string) {
   if (!isUuid(seriesId)) return null;
-  return getOrNull<ApiMappingSetSeries>(readKeys.series(seriesId));
+  return getOrNull<MappingSetSeries>(readKeys.series(seriesId));
 }
 
 export async function getMappingSetVersion(
@@ -161,7 +161,7 @@ export async function getMappingSetVersion(
   versionId: string,
 ) {
   if (!isUuid(seriesId) || !isUuid(versionId)) return null;
-  return getOrNull<ApiMappingSetDetail>(readKeys.version(seriesId, versionId));
+  return getOrNull<MappingSetDetail>(readKeys.version(seriesId, versionId));
 }
 
 export async function getMappingSetVersionMappings(
@@ -169,7 +169,7 @@ export async function getMappingSetVersionMappings(
   versionId: string,
   params?: RegistryListParams,
 ) {
-  return getPage<ApiMapping>(
+  return getPage<Mapping>(
     readKeys.versionMappings(seriesId, versionId),
     params,
   );
@@ -180,9 +180,9 @@ export async function getMappingSetVersionMappings(
  * (counts, description, publisher). Visibility is enforced by the API.
  */
 export async function getMappingSetSeriesVersions(seriesId: string) {
-  const versions: ApiMappingSetListItem[] = [];
+  const versions: MappingSet[] = [];
   for (let page = 1; ; page++) {
-    const res = await getPage<ApiMappingSetListItem>(readKeys.mappingSets, {
+    const res = await getPage<MappingSet>(readKeys.mappingSets, {
       series: seriesId,
       status: "PUBLISHED,WITHDRAWN,DRAFT",
       page_size: 50,
