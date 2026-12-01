@@ -43,7 +43,7 @@
     "react-tooltip": "^6.0.13",
     "sharp": "^0.35.5",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^2.5.1",
+    "tailwind-merge": "^3.7.1",
     "tailwindcss-animate": "^1.0.7",
     "use-debounce": "^10.1.1",
     "vaul": "^1.1.2",
