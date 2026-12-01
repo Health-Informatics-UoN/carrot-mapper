@@ -52,36 +52,16 @@ export function MappingSetVersionDetails({
         </Link>
       </div>
       <div className="space-y-5">
-        <div className="rounded-lg border p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-                Mapping Set: {mappingSet.title}
-                <span className="text-muted-foreground">
-                  v{mappingSet.set_version}
-                </span>
-                {isLatest && <Badge variant="secondary">Latest</Badge>}
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {mappingSet.description}
-              </p>
-            </div>
-            {mappingSet.has_file && (
-              <Button asChild variant="outline" size="sm" className="shrink-0">
-                <a
-                  href={`/api/registry/download/${encodeURIComponent(mappingSet.series)}/${encodeURIComponent(mappingSet.id)}`}
-                  download
-                >
-                  <Download className="size-4" /> Download
-                </a>
-              </Button>
-            )}
-          </div>
-        </div>
-
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Detail label="Mapping set title" value={mappingSet.title} />
+          {mappingSet.description ? (
+            <Detail label="Description" value={mappingSet.description} />
+          ) : null}
           <Detail label="Published by" value={orDash(mappingSet.publisher)} />
-          <Detail label="Version" value={mappingSet.set_version} />
+          <div className="flex items-end gap-2">
+            <Detail label="Version" value={mappingSet.set_version} />
+            {isLatest && <Badge variant="secondary">Latest</Badge>}
+          </div>
           <Detail label="License" value={orDash(mappingSet.license)} />
           <Detail
             label="Published on"
@@ -91,9 +71,22 @@ export function MappingSetVersionDetails({
         </dl>
 
         <div className="border-t pt-5">
-          <h2 className="mb-3 text-lg font-semibold">
-            Mappings in this version
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="mb-3 text-lg font-semibold">
+              Mappings in this version
+            </h2>{" "}
+            {mappingSet.has_file && (
+              <Button asChild variant="outline" size="sm" className="shrink-0">
+                <a
+                  href={`/api/registry/download/${encodeURIComponent(mappingSet.series)}/${encodeURIComponent(mappingSet.id)}`}
+                  download
+                >
+                  <Download className="size-4" /> Download SSSOM file
+                </a>
+              </Button>
+            )}
+          </div>
+
           <MappingSetMappingsTable
             mappingSetId={mappingSet.id}
             mappings={mappingsPage}

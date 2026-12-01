@@ -32,16 +32,14 @@ export function MappingSetSeriesDetails({
         </Link>
       </div>
       <div className="space-y-5">
-        <div className="rounded-lg border p-4">
-          <h1 className="text-lg font-semibold">
-            Mapping Set: {latest?.title ?? series.set_uri}
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {latest?.description}
-          </p>
-        </div>
-
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Detail
+            label="Mapping set title"
+            value={latest.title ?? series.set_uri}
+          />
+          {latest?.description ? (
+            <Detail label="Description" value={latest.description} />
+          ) : null}
           <Detail label="Published by" value={orDash(latest?.publisher)} />
           <Detail
             label="Latest version"
