@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DEFAULT_PAGE_SIZE,
@@ -7,25 +7,13 @@ import {
   SEARCH_FIELDS,
   SET_SEARCH_FIELDS,
 } from "@/constants/mapping-registry";
-import {
-  matchesMapping,
-  matchesMappingSet,
-  paginate,
-  sortRecords,
-} from "@/lib/registry/client-search";
-import {
-  getMappingSetById,
-  isInLatestVersion,
-  MOCK_MAPPINGS,
-  MOCK_MAPPING_SET_SERIES,
-  MOCK_STATS,
-  summariseSeries,
-} from "@/lib/registry/mock-data";
+import { getRegistryMappings, getRegistryMappingSets } from "@/api/registry";
+import { toMapping, toMappingSetSummary } from "@/lib/registry/adapters";
+import { toApiOrdering, toApiSearch } from "@/lib/registry/query";
 import type {
   Mapping,
-  MappingSet,
+  MappingSetSummary,
   SearchField,
-  Sort,
   View,
 } from "@/types/mapping-registry";
 
@@ -54,30 +42,7 @@ export function useRegistrySearch(view: View = "mappings") {
   // Mappings come from each set's latest version unless older ones are asked for.
   const includeOlderVersions = searchParams.get("versions") === "all";
 
-  const rawSort = searchParams.get("ordering");
-  const sortKeys =
-    view === "mappings"
-      ? new Set([
-          "sourceTerm",
-          "targetConcept",
-          "conceptId",
-          "vocabulary",
-          "publisher",
-          "mappingSet",
-          "mappingSetVersion",
-          "canonicalIri",
-          "license",
-          "predicate",
-          "justification",
-          "publishedAt",
-        ])
-      : new Set(["title", "publisher", "version", "license", "publishedAt"]);
-  let sort: Sort = null;
-  if (rawSort) {
-    const direction = rawSort.startsWith("-") ? "desc" : "asc";
-    const key = direction === "desc" ? rawSort.slice(1) : rawSort;
-    if (sortKeys.has(key)) sort = { key, direction };
-  }
+  const ordering = toApiOrdering(searchParams.get("ordering"), view);
 
   const [inputQuery, setInputQuery] = useState(rawQuery);
   const lastWrittenQueryRef = useRef(rawQuery);
@@ -126,50 +91,65 @@ export function useRegistrySearch(view: View = "mappings") {
   }, [inputQuery, rawQuery, pushUrl]);
 
   const activeQuery = rawQuery.trim();
-  const isLoading = inputQuery.trim() !== rawQuery.trim();
 
-  const filteredMappings = useMemo(
-    () =>
-      sortRecords(
-        MOCK_MAPPINGS.filter(
-          (m) =>
-            (includeOlderVersions || isInLatestVersion(m)) &&
-            matchesMapping(m, field, activeQuery),
-        ),
-        sort,
-      ),
-    [field, activeQuery, sort, includeOlderVersions],
-  );
-  const filteredMappingSets = useMemo(
-    () =>
-      sortRecords(
-        // A set matches if any of its versions does; the row shows the latest.
-        MOCK_MAPPING_SET_SERIES.filter((series) =>
-          series.versions.some((version) =>
-            matchesMappingSet(version, field, activeQuery),
-          ),
-        ).map(summariseSeries),
-        sort,
-      ),
-    [field, activeQuery, sort],
-  );
-  const setForMapping = useCallback(
-    (mapping: Mapping): MappingSet | null =>
-      getMappingSetById(mapping.mappingSetId),
-    [],
-  );
+  const [results, setResults] = useState<{
+    key: string;
+    mappings: Mapping[];
+    mappingSets: MappingSetSummary[];
+    total: number;
+  } | null>(null);
 
-  const stats = MOCK_STATS;
-  const total =
-    view === "mappings" ? filteredMappings.length : filteredMappingSets.length;
-  const mappings = useMemo(
-    () => paginate(filteredMappings, page, pageSize),
-    [filteredMappings, page, pageSize],
-  );
-  const mappingSets = useMemo(
-    () => paginate(filteredMappingSets, page, pageSize),
-    [filteredMappingSets, page, pageSize],
-  );
+  // Everything that determines the API request; a change triggers a fetch.
+  const requestKey = JSON.stringify({
+    view,
+    field,
+    q: activeQuery,
+    page,
+    pageSize,
+    ordering,
+    includeOlderVersions,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = {
+      ...toApiSearch(field, activeQuery, view),
+      p: page,
+      page_size: pageSize,
+      ordering,
+      // Mapping sets list their latest version; mappings come from each
+      // set's latest version unless older ones are asked for.
+      latest: view === "sets" || !includeOlderVersions ? "true" : undefined,
+    };
+    const load =
+      view === "mappings"
+        ? getRegistryMappings(params).then((res) => ({
+            mappings: res.results.map(toMapping),
+            mappingSets: [],
+            total: res.count,
+          }))
+        : getRegistryMappingSets(params).then((res) => ({
+            mappings: [],
+            mappingSets: res.results.map(toMappingSetSummary),
+            total: res.count,
+          }));
+    load
+      .catch(() => ({ mappings: [], mappingSets: [], total: 0 }))
+      .then((data) => {
+        if (!cancelled) setResults({ key: requestKey, ...data });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // requestKey captures every input used above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+
+  const isFetching = results?.key !== requestKey;
+  const isLoading = inputQuery.trim() !== rawQuery.trim() || isFetching;
+  const mappings = results?.mappings ?? [];
+  const mappingSets = results?.mappingSets ?? [];
+  const total = results?.total ?? 0;
 
   function changeField(nextField: SearchField) {
     pushUrl({
@@ -197,11 +177,9 @@ export function useRegistrySearch(view: View = "mappings") {
     mappings,
     mappingSets,
     total,
-    stats,
     changeField,
     changeQuery,
     changeIncludeOlderVersions,
-    setForMapping,
   };
 }
 
