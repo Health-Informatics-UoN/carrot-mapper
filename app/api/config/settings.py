@@ -235,7 +235,7 @@ SESSION_COOKIE_AGE = 86400  # session length is 24 hours
 REGISTRY_SSSOM_CONTAINER = os.environ.get("REGISTRY_SSSOM_CONTAINER", "registry-sssom")
 # pg_trgm word-similarity cut-off (0-1) for fuzzy search.
 # Lower finds more misspellings but returns noisier results.
-REGISTRY_TRIGRAM_THRESHOLD = float(os.environ.get("REGISTRY_TRIGRAM_THRESHOLD", "0.6"))
+REGISTRY_TRIGRAM_THRESHOLD = float(os.environ.get("REGISTRY_TRIGRAM_THRESHOLD", "0.5"))
 
 # Frontend
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")

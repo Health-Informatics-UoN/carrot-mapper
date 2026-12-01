@@ -12,7 +12,7 @@ def set_trigram_threshold(sender, connection, **kwargs):
         return
     from django.conf import settings
 
-    threshold = getattr(settings, "REGISTRY_TRIGRAM_THRESHOLD", 0.6)
+    threshold = getattr(settings, "REGISTRY_TRIGRAM_THRESHOLD", 0.5)
     with connection.cursor() as cursor:
         # Custom (dotted) settings are accepted before the extension is
         # loaded, so this is safe on a fresh database too.
