@@ -1,24 +1,33 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { MappingSetVersionDetails } from "@/components/registry/mapping-set-version-details";
-import { paginate, sortRecords } from "@/lib/registry/client-search";
 import {
-  getMappingById,
-  getMappingSetSeriesById,
-} from "@/lib/registry/mock-data";
-
-const DEFAULT_PAGE_SIZE = 10;
+  getMappingSetSeries,
+  getMappingSetVersion,
+  getMappingSetVersionMappings,
+  getRegistryMapping,
+} from "@/api/registry";
+import { MappingSetVersionDetails } from "@/components/registry/mapping-set-version-details";
+import {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+} from "@/constants/mapping-registry";
+import {
+  latestPublishedId,
+  toMapping,
+  toMappingSet,
+} from "@/lib/registry/adapters";
+import { toApiOrdering } from "@/lib/registry/query";
 
 function positiveInt(value: string | undefined, fallback: number) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function findVersion(setId: string, versionId: string) {
-  const series = getMappingSetSeriesById(setId);
-  const mappingSet = series?.versions.find((v) => v.id === versionId);
-  return series && mappingSet ? { series, mappingSet } : null;
-}
+// Shared by generateMetadata and the page within one request.
+const loadVersion = cache((setId: string, versionId: string) =>
+  getMappingSetVersion(setId, versionId),
+);
 
 export async function generateMetadata({
   params,
@@ -26,10 +35,10 @@ export async function generateMetadata({
   params: Promise<{ setId: string; versionId: string }>;
 }): Promise<Metadata> {
   const { setId, versionId } = await params;
-  const found = findVersion(setId, versionId);
+  const version = await loadVersion(setId, versionId);
   return {
-    title: found
-      ? `${found.mappingSet.title} v${found.mappingSet.version} — Carrot Mappings Registry`
+    title: version
+      ? `${version.title} v${version.set_version} — Carrot Mappings Registry`
       : "Mapping set version — Carrot Mappings Registry",
   };
 }
@@ -48,39 +57,34 @@ export default async function RegistryMappingSetVersionPage({
 }) {
   const { setId, versionId } = await params;
   const { fromMapping, p, page_size, ordering } = await searchParams;
-  const found = findVersion(setId, versionId);
-  if (!found) notFound();
-  const { series, mappingSet } = found;
+  const pageSize = positiveInt(page_size, DEFAULT_PAGE_SIZE);
 
-  const candidate = fromMapping ? getMappingById(fromMapping) : undefined;
+  const [version, series, mappingsPage, candidate] = await Promise.all([
+    loadVersion(setId, versionId),
+    getMappingSetSeries(setId),
+    getMappingSetVersionMappings(setId, versionId, {
+      p: positiveInt(p, 1),
+      page_size: PAGE_SIZE_OPTIONS.includes(pageSize)
+        ? pageSize
+        : DEFAULT_PAGE_SIZE,
+      ordering: toApiOrdering(ordering, "mappings"),
+    }),
+    fromMapping ? getRegistryMapping(fromMapping) : Promise.resolve(null),
+  ]);
+  if (!version || !series) notFound();
+
   const originMapping =
-    candidate && mappingSet.mappings.some((item) => item.id === candidate.id)
-      ? candidate
+    candidate && candidate.mapping_set.id === version.id
+      ? toMapping(candidate)
       : undefined;
-
-  // Mock paging; the Registry API will page and sort once integrated.
-  const sorted = sortRecords(
-    mappingSet.mappings,
-    ordering
-      ? {
-          key: ordering.replace(/^-/, ""),
-          direction: ordering.startsWith("-") ? "desc" : "asc",
-        }
-      : null,
-  );
-  const mappingsPage = paginate(
-    sorted,
-    positiveInt(p, 1),
-    positiveInt(page_size, DEFAULT_PAGE_SIZE),
-  );
 
   return (
     <MappingSetVersionDetails
-      mappingSet={mappingSet}
-      isLatest={series.versions[0]?.id === mappingSet.id}
+      mappingSet={toMappingSet(version)}
+      isLatest={latestPublishedId(series) === version.id}
       originMapping={originMapping}
-      mappingsPage={mappingsPage}
-      mappingsTotal={mappingSet.mappings.length}
+      mappingsPage={mappingsPage.results.map(toMapping)}
+      mappingsTotal={mappingsPage.count}
     />
   );
 }
