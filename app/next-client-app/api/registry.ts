@@ -122,7 +122,7 @@ async function getPage<T>(
       cache: "no-store",
     });
   } catch (error) {
-    console.warn(`Failed to fetch ${url}:`, error);
+    console.warn(`Failed to fetch ${url}: ${error}`);
     return EMPTY_PAGE;
   }
 }
