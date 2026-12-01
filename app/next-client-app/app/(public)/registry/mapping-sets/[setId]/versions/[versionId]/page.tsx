@@ -34,8 +34,8 @@ export async function generateMetadata({
   const version = await loadVersion(setId, versionId);
   return {
     title: version
-      ? `${version.title} v${version.set_version} — Carrot Mappings Registry`
-      : "Mapping set version — Carrot Mappings Registry",
+      ? `${version.title} v${version.set_version} — Carrot Mapping Registry`
+      : "Mapping set version — Carrot Mapping Registry",
   };
 }
 

@@ -28,8 +28,8 @@ export async function generateMetadata({
   const loaded = await loadSeries(setId);
   return {
     title: loaded
-      ? `${loaded.versions[0]?.title ?? loaded.series.set_uri} — Carrot Mappings Registry`
-      : "Mapping set — Carrot Mappings Registry",
+      ? `${loaded.versions[0]?.title ?? loaded.series.set_uri} — Carrot Mapping Registry`
+      : "Mapping set — Carrot Mapping Registry",
   };
 }
 

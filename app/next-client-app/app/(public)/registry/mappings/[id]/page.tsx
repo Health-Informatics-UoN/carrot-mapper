@@ -21,8 +21,8 @@ export async function generateMetadata({
   const mapping = await loadMapping(id);
   return {
     title: mapping
-      ? `${termLabel(mapping.subject)} — Carrot Mappings Registry`
-      : "Mapping — Carrot Mappings Registry",
+      ? `${termLabel(mapping.subject)} — Carrot Mapping Registry`
+      : "Mapping — Carrot Mapping Registry",
   };
 }
 
