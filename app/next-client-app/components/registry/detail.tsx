@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
+
 type DetailProps = {
   label: string;
-  value: string;
+  value: ReactNode;
   /** Shown under the value in monospace, e.g. the CURIE behind a label. */
   hint?: string;
 };

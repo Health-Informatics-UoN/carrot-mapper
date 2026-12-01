@@ -1,9 +1,17 @@
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, Home, Layers } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ExternalLink,
+  Home,
+  Layers,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import {
+  athenaUrl,
   conceptId,
   formatDate,
   justificationLabel,
@@ -23,14 +31,21 @@ export function MappingDetails({
   mapping,
   parentSet,
   newerVersion,
+  curieMap = {},
 }: {
   mapping: Mapping;
   parentSet?: MappingSetDetail;
   /** The set's latest version, when this mapping is from an older one. */
   newerVersion?: MappingSetDetail;
+  /** The mapping set's SSSOM curie_map. */
+  curieMap?: Record<string, string>;
 }) {
   const { subject, object } = mapping;
   const negated = mapping.predicate_modifier === "Not";
+  const athenaHref = athenaUrl(object);
+  const curies = Object.entries(curieMap).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
   // Shown in its own section; object_source_version is already under Object.
   const extraMetadata = Object.entries(mapping.extra_metadata)
     .filter(([slot]) => slot !== "object_source_version")
@@ -168,7 +183,23 @@ export function MappingDetails({
             value={termLabel(object)}
             hint={object.canonical_iri}
           />
-          <Detail label="OMOP concept ID" value={conceptId(object)} />
+          {athenaHref && (
+            <Detail
+              label="OMOP concept ID"
+              value={
+                <a
+                  href={athenaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                >
+                  {conceptId(object)}
+                  <ExternalLink className="size-3" />
+                </a>
+              }
+            />
+          )}
+
           <Detail label="OMOP vocabulary" value={vocabulary(mapping)} />
           <Detail label="Category" value={orDash(object.category)} />
           {optional([["Type", object.type]])}
@@ -224,6 +255,23 @@ export function MappingDetails({
               value={mapping.mapping_set.set_uri}
             />
           </dl>
+          {curies.length > 0 && (
+            <div className="mt-4 space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                CURIE map
+              </p>
+              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 font-mono text-sm">
+                {curies.map(([prefix, namespace]) => (
+                  <div key={prefix} className="contents">
+                    <dt className="text-foreground">{prefix}</dt>
+                    <dd className="break-all text-muted-foreground">
+                      {namespace}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
         </div>
       </div>
     </div>

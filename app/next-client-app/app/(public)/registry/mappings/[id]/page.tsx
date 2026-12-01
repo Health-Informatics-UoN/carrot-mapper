@@ -39,10 +39,8 @@ export default async function RegistryMappingDetailPage({
   if (!mapping) notFound();
   const { id: versionId, series: seriesId } = mapping.mapping_set;
 
-  const [parent, series] = await Promise.all([
-    fromMappingSet === versionId
-      ? getMappingSetVersion(seriesId, versionId)
-      : Promise.resolve(null),
+  const [mappingSet, series] = await Promise.all([
+    getMappingSetVersion(seriesId, versionId),
     getMappingSetSeries(seriesId),
   ]);
 
@@ -56,7 +54,10 @@ export default async function RegistryMappingDetailPage({
   return (
     <MappingDetails
       mapping={mapping}
-      parentSet={parent ?? undefined}
+      parentSet={
+        fromMappingSet === versionId ? (mappingSet ?? undefined) : undefined
+      }
+      curieMap={mappingSet?.curie_map}
       newerVersion={newerVersion ?? undefined}
     />
   );

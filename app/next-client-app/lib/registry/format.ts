@@ -26,6 +26,12 @@ export const termLabel = (term: Term) =>
 export const conceptId = (term: Term) =>
   term.canonical_iri.replace(/^OMOP:/i, "");
 
+/** The concept's page in Athena, for OMOP objects; null for other prefixes. */
+export const athenaUrl = (term: Term) =>
+  term.prefix.toUpperCase() === "OMOP"
+    ? `https://athena.ohdsi.org/search-terms/terms/${encodeURIComponent(conceptId(term))}`
+    : null;
+
 const capitalize = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
 

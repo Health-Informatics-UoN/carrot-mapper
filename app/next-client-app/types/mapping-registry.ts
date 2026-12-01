@@ -111,6 +111,8 @@ export type MappingSet = {
 };
 
 export type MappingSetDetail = MappingSet & {
+  /** SSSOM curie_map: prefix → namespace IRI. */
+  curie_map: Record<string, string>;
   subject_count: number;
   object_count: number;
   has_file: boolean;
