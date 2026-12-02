@@ -148,7 +148,9 @@ class MappingSetStatusView(GenericAPIView):
 
 
 class MappingSetPublishView(MappingSetStatusView):
-    """Publish a draft mapping set. For its publisher and registry admins."""
+    """
+    Publish a draft mapping set. For its publisher, the owner of its mapping set, and registry admins.
+    """
 
     @extend_schema(
         request=None,
