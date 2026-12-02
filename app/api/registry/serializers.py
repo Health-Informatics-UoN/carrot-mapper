@@ -66,15 +66,24 @@ class NextVersionsSerializer(serializers.Serializer):
     patch = serializers.CharField()
 
 
+class RegistryPublishJobSerializer(serializers.Serializer):
+    """A publish job's progress. error_message is omitted: it holds raw DAG errors."""
+
+    import_job_id = serializers.UUIDField(source="id")
+    status = serializers.ChoiceField(choices=ImportJobStatus.choices)
+    set_version = serializers.CharField(source="params.overrides.set_version")
+
+
 class RegistryPublishVersionsSerializer(serializers.Serializer):
     """
-    The scan report's set series, its highest version and the next one per
-    release type.
+    The scan report's highest version, the next one per release type, and
+    its latest publish job (the in-flight one, else the last to finish).
     """
 
     series_id = serializers.UUIDField(allow_null=True)
     latest_version = serializers.CharField(allow_null=True)
     next_versions = NextVersionsSerializer()
+    latest_job = RegistryPublishJobSerializer(allow_null=True)
 
 
 # ---------------------------------------------------------------------------

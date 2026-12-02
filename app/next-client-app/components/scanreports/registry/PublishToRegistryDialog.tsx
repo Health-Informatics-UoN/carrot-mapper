@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CloudUpload } from "lucide-react";
+import { CloudUpload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRegistryPublishJob } from "@/lib/hooks/useRegistryPublishJob";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PublishToRegistryForm } from "./PublishToRegistryForm";
+import { cn } from "@/lib/utils";
 
 /* ---- Interface ---- */
 
@@ -35,12 +37,34 @@ export function PublishToRegistryDialog({
 
   const [open, setOpen] = useState(false);
 
+  // The publish in flight, if any; the button stays disabled until it finishes.
+  const { job: publishingJob, track } = useRegistryPublishJob(scanReportId);
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="text-foreground">
-          Publish to Registry
-          <CloudUpload className="size-4" />
+        <Button
+          type="button"
+          variant="outline"
+          className={cn(
+            "text-foreground",
+            !!publishingJob &&
+              "cursor-not-allowed text-orange-500 border-orange-500",
+          )}
+          disabled={!!publishingJob}
+          aria-busy={!!publishingJob}
+        >
+          {publishingJob ? (
+            <>
+              Publishing v{publishingJob.set_version} to Registry...
+              <Loader2 className="size-4 animate-spin" />
+            </>
+          ) : (
+            <>
+              Publish to Registry
+              <CloudUpload className="size-4" />
+            </>
+          )}
         </Button>
       </DialogTrigger>
 
@@ -83,6 +107,10 @@ export function PublishToRegistryDialog({
           <PublishToRegistryForm
             scanReportId={scanReportId}
             onCancel={() => setOpen(false)}
+            onPublished={(job) => {
+              track(job);
+              setOpen(false);
+            }}
           />
         )}
       </DialogContent>
