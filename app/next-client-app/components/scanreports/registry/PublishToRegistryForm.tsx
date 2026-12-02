@@ -9,6 +9,7 @@ import {
   getRegistryPublishVersions,
   publishScanReportToRegistry,
   type PublishToRegistryPayload,
+  type RegistryPublishJob,
   type RegistryPublishVersions,
   type ReleaseType,
 } from "@/api/registry";
@@ -29,6 +30,7 @@ import { RegistryVersionField } from "./RegistryVersionField";
 interface Props {
   scanReportId: string;
   onCancel: () => void;
+  onPublished: (job: RegistryPublishJob) => void;
 }
 
 // Form values used to collect mapping set publication metadata.
@@ -63,6 +65,7 @@ const buildValidationSchema = (requireReleaseType: boolean) =>
 export function PublishToRegistryForm({
   scanReportId,
   onCancel,
+  onPublished,
 }: Props) {
   // Stores API errors returned during publication.
   const [submitError, setSubmitError] = useState("");
@@ -122,7 +125,7 @@ export function PublishToRegistryForm({
         description: `Import job: ${result.job.import_job_id}`,
       });
 
-      onCancel();
+      onPublished(result.job);
     } catch {
       // Handle unexpected request or network failures.
       setSubmitError("Could not start publication. Please try again.");
