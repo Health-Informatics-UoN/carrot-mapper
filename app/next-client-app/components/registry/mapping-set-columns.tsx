@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import { formatDate, orDash } from "@/lib/registry/format";
@@ -46,6 +47,12 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
           >
             Latest: v{row.original.set_version}
           </Link>
+          {/* Only listed when showing the caller's own sets. */}
+          {row.original.status !== "PUBLISHED" && (
+            <Badge variant="outline" className="mx-3 mt-1">
+              {row.original.status}
+            </Badge>
+          )}
         </div>
       ),
     },

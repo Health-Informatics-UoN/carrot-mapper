@@ -8,6 +8,8 @@ import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
 import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
+import { MappingSetStatusNotice } from "./mapping-set-status-notice";
+import { MappingSetVersionActions } from "./mapping-set-version-actions";
 
 export function MappingSetVersionDetails({
   mappingSet,
@@ -52,8 +54,12 @@ export function MappingSetVersionDetails({
           </Button>
         </Link>
       </div>
+      <MappingSetStatusNotice mappingSet={mappingSet} />
       <div className="space-y-5">
-        <h2 className="text-lg font-semibold">Mapping set version details</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-lg font-semibold">Mapping set version details</h2>
+          <MappingSetVersionActions mappingSet={mappingSet} />
+        </div>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Detail label="Title" value={mappingSet.title} />
           {mappingSet.description ? (

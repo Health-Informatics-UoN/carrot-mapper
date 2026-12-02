@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
   publishScanReportToRegistry,
+  type PublishStatus,
   type PublishToRegistryPayload,
   type RegistryPublishJob,
   type RegistryPublishVersions,
@@ -22,6 +23,7 @@ import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { Textarea } from "@/components/ui/textarea";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
+import { RegistryStatusField } from "./RegistryStatusField";
 import { RegistryVersionField } from "./RegistryVersionField";
 
 /* ---- Interfaces & Constants ---- */
@@ -30,7 +32,7 @@ import { RegistryVersionField } from "./RegistryVersionField";
 interface Props {
   scanReportId: string;
   onCancel: () => void;
-  onPublished: (job: RegistryPublishJob) => void;
+  onPublished: (job: RegistryPublishJob, status: PublishStatus) => void;
 }
 
 // Form values used to collect mapping set publication metadata.
@@ -40,6 +42,7 @@ interface FormValues {
   releaseType: ReleaseType | "";
   includeAuthorOrcidIds: boolean;
   license: string;
+  status: PublishStatus;
 }
 
 // Yup schema for validating required fields and input length.
@@ -71,7 +74,9 @@ export function PublishToRegistryForm({
   const [submitError, setSubmitError] = useState("");
 
   // The set's latest version and the version each release type would publish.
-  const [versions, setVersions] = useState<RegistryPublishVersions | null>(null);
+  const [versions, setVersions] = useState<RegistryPublishVersions | null>(
+    null,
+  );
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [versionsError, setVersionsError] = useState("");
   const isFirstPublish = versions?.latest_version === null;
@@ -87,12 +92,15 @@ export function PublishToRegistryForm({
         else setVersionsError(result.message);
       })
       .catch(() => {
-        if (active) setVersionsError("Could not load the mapping set's versions.");
+        if (active)
+          setVersionsError("Could not load the mapping set's versions.");
       })
       .finally(() => {
         if (active) setVersionsLoading(false);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [scanReportId]);
 
   const handleSubmit = async (values: FormValues) => {
@@ -106,13 +114,11 @@ export function PublishToRegistryForm({
       release_type: values.releaseType || "major",
       include_author_orcid_ids: values.includeAuthorOrcidIds,
       license: values.license,
+      status: values.status,
     };
 
     try {
-      const result = await publishScanReportToRegistry(
-        scanReportId,
-        payload,
-      );
+      const result = await publishScanReportToRegistry(scanReportId, payload);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -121,11 +127,14 @@ export function PublishToRegistryForm({
       }
 
       // Confirm that the publication job has been queued.
-      toast.success(`Publication of version ${result.job.set_version} queued.`, {
-        description: `Import job: ${result.job.import_job_id}`,
-      });
+      toast.success(
+        values.status === "DRAFT"
+          ? `Draft of version ${result.job.set_version} queued.`
+          : `Publication of version ${result.job.set_version} queued.`,
+        { description: `Import job: ${result.job.import_job_id}` },
+      );
 
-      onPublished(result.job);
+      onPublished(result.job, values.status);
     } catch {
       // Handle unexpected request or network failures.
       setSubmitError("Could not start publication. Please try again.");
@@ -141,6 +150,7 @@ export function PublishToRegistryForm({
         releaseType: "",
         includeAuthorOrcidIds: false,
         license: "",
+        status: "PUBLISHED",
       }}
       validationSchema={buildValidationSchema(!isFirstPublish)}
       onSubmit={handleSubmit}
@@ -156,18 +166,18 @@ export function PublishToRegistryForm({
         setFieldValue,
       }) => (
         <form onSubmit={submitForm} className="space-y-6">
-
           {/* Display version loading and publication errors returned by the backend. */}
           {(versionsError || submitError) && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertDescription>{submitError || versionsError}</AlertDescription>
+              <AlertDescription>
+                {submitError || versionsError}
+              </AlertDescription>
             </Alert>
           )}
 
           {/* Mapping set title and description. */}
           <section className="space-y-4 border-b border-border pb-3">
-
             {/* Required mapping set title. */}
             <div className="space-y-2">
               <Label htmlFor="registry-title">
@@ -203,9 +213,7 @@ export function PublishToRegistryForm({
 
             {/* Optional mapping set description. */}
             <div className="space-y-2">
-              <Label htmlFor="registry-description">
-                Description
-              </Label>
+              <Label htmlFor="registry-description">Description</Label>
 
               <Textarea
                 id="registry-description"
@@ -220,7 +228,6 @@ export function PublishToRegistryForm({
 
           {/* Mapping set version, licence selection and ORCID preferences. */}
           <section className="-mt-2 space-y-4">
-
             {/*
               SemVer release type selector.
               The backend derives the version from the set's highest version.
@@ -243,9 +250,7 @@ export function PublishToRegistryForm({
             */}
             <RegistryLicenseField
               license={values.license}
-              validationError={
-                touched.license ? errors.license : undefined
-              }
+              validationError={touched.license ? errors.license : undefined}
               onChange={(value) => {
                 setFieldValue("license", value);
               }}
@@ -259,6 +264,17 @@ export function PublishToRegistryForm({
               includeAuthorOrcidIds={values.includeAuthorOrcidIds}
               onIncludeChange={(value) => {
                 setFieldValue("includeAuthorOrcidIds", value);
+              }}
+            />
+
+            {/*
+              Publish as soon as the import finishes, or keep a draft
+              to review and publish later from the Registry.
+            */}
+            <RegistryStatusField
+              status={values.status}
+              onChange={(value) => {
+                setFieldValue("status", value);
               }}
             />
           </section>
@@ -277,7 +293,13 @@ export function PublishToRegistryForm({
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
               <CloudUpload className="size-4" />
-              {isSubmitting ? "Publishing..." : "Publish"}
+              {values.status === "DRAFT"
+                ? isSubmitting
+                  ? "Saving draft..."
+                  : "Save as draft"
+                : isSubmitting
+                  ? "Publishing..."
+                  : "Publish"}
             </Button>
           </DialogFooter>
         </form>

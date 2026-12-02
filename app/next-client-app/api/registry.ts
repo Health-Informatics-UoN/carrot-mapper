@@ -2,9 +2,16 @@
 
 import request from "@/lib/api/request";
 import { ApiError } from "@/lib/api/error";
+import type {
+  ImportJobStatus,
+  MappingSetDetail,
+} from "@/types/mapping-registry";
 /* ---- Interfaces ---- */
 
 export type ReleaseType = "major" | "minor" | "patch";
+
+// The status a publish leaves the new version in once its import succeeds.
+export type PublishStatus = "PUBLISHED" | "DRAFT";
 
 export interface PublishToRegistryPayload {
   title: string;
@@ -12,12 +19,16 @@ export interface PublishToRegistryPayload {
   release_type: ReleaseType;
   include_author_orcid_ids: boolean;
   license: string;
+  status: PublishStatus;
 }
 
 export interface RegistryPublishJob {
   import_job_id: string;
-  status: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
+  status: ImportJobStatus;
   set_version: string;
+  // The version the import loaded; null until it exists, absent when queued.
+  series?: string | null;
+  mapping_set?: string | null;
 }
 
 export interface RegistryPublishVersions {
@@ -76,4 +87,71 @@ export async function publishScanReportToRegistry(
       message: "Could not start publication. Please try again.",
     };
   }
+}
+
+/* ---- Mapping set version lifecycle ---- */
+
+type LifecycleResult =
+  { ok: true; mappingSet: MappingSetDetail } | { ok: false; message: string };
+
+const versionUrl = (seriesId: string, versionId: string, action: string) =>
+  `v2/registry/mapping-sets/${encodeURIComponent(seriesId)}/versions/${encodeURIComponent(versionId)}/${action}/`;
+
+async function changeVersionStatus(
+  url: string,
+  body: object | undefined,
+  fallback: string,
+): Promise<LifecycleResult> {
+  try {
+    const mappingSet = await request<MappingSetDetail>(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { ok: true, mappingSet };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401 || error.status === 403) {
+        return {
+          ok: false,
+          message: "You don't have permission to change this mapping set.",
+        };
+      }
+      if (error.status === 404) {
+        return {
+          ok: false,
+          message: "This mapping set version was not found.",
+        };
+      }
+      if (error.message !== "An error occurred") {
+        return { ok: false, message: error.message };
+      }
+    }
+    return { ok: false, message: fallback };
+  }
+}
+
+// DRAFT -> PUBLISHED. For the version's publisher, the set's owner and admins.
+export async function publishMappingSetVersion(
+  seriesId: string,
+  versionId: string,
+): Promise<LifecycleResult> {
+  return changeVersionStatus(
+    versionUrl(seriesId, versionId, "publish"),
+    undefined,
+    "Could not publish this version. Please try again.",
+  );
+}
+
+// PUBLISHED -> WITHDRAWN. The reason is shown with the set.
+export async function withdrawMappingSetVersion(
+  seriesId: string,
+  versionId: string,
+  reason: string,
+): Promise<LifecycleResult> {
+  return changeVersionStatus(
+    versionUrl(seriesId, versionId, "withdraw"),
+    { reason },
+    "Could not withdraw this version. Please try again.",
+  );
 }
