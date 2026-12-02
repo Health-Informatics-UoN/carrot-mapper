@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { AlertCircle, CloudUpload } from "lucide-react";
+import { AlertCircle, CloudUpload, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
@@ -23,6 +24,7 @@ import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
 import { RegistryVersionField } from "./RegistryVersionField";
 import { Tooltips } from "@/components/core/Tooltips";
+import { mappingSetHref } from "@/lib/registry/urls";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -221,6 +223,23 @@ export function PublishToRegistryForm({ scanReportId, onCancel }: Props) {
                 />
               </div>
             </section>
+          )}
+
+          {/* Link to the already published mapping set's versions. */}
+          {!isFirstPublish && versions?.series_id && (
+            <p className="border-b border-border pb-3 text-sm text-muted-foreground">
+              This mapping set is already in the Registry.{" "}
+              <Link
+                href={mappingSetHref(versions.series_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+              >
+                View mapping set
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            </p>
           )}
 
           {/* Mapping set version, licence selection and ORCID preferences. */}

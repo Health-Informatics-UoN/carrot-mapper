@@ -67,8 +67,12 @@ class NextVersionsSerializer(serializers.Serializer):
 
 
 class RegistryPublishVersionsSerializer(serializers.Serializer):
-    """The scan report's highest version and the next one per release type."""
+    """
+    The scan report's set series, its highest version and the next one per
+    release type.
+    """
 
+    series_id = serializers.UUIDField(allow_null=True)
     latest_version = serializers.CharField(allow_null=True)
     next_versions = NextVersionsSerializer()
 

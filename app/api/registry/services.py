@@ -71,9 +71,17 @@ def latest_set_version(scan_report: ScanReport) -> str | None:
 
 
 def next_versions(scan_report: ScanReport) -> dict[str, Any]:
-    """The latest version and the version each release type would publish."""
+    """
+    The set's series id (None before the first publish), its latest version
+    and the version each release type would publish.
+    """
     latest = latest_set_version(scan_report)
     return {
+        "series_id": MappingSetSeries.objects.filter(
+            set_uri=scan_report_set_uri(scan_report)
+        )
+        .values_list("id", flat=True)
+        .first(),
         "latest_version": latest,
         "next_versions": {
             release_type: bump(latest, release_type)

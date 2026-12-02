@@ -21,6 +21,7 @@ interface RegistryPublishResponse {
 }
 
 export interface RegistryPublishVersions {
+  series_id: string | null;
   latest_version: string | null;
   next_versions: Record<ReleaseType, string>;
 }

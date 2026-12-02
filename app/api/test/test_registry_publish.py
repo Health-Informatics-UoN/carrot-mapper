@@ -359,6 +359,7 @@ class TestScanReportRegistryPublish(TestCase):
         self.assertEqual(
             response.data,
             {
+                "series_id": None,
                 "latest_version": None,
                 "next_versions": {"major": "1.0.0", "minor": "1.0.0", "patch": "1.0.0"},
             },
@@ -370,6 +371,7 @@ class TestScanReportRegistryPublish(TestCase):
         self.assertEqual(
             response.data,
             {
+                "series_id": str(series_id_for(scan_report_set_uri(self.scan_report))),
                 "latest_version": "1.4.2",
                 "next_versions": {"major": "2.0.0", "minor": "1.5.0", "patch": "1.4.3"},
             },
