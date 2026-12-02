@@ -58,10 +58,10 @@ export async function publishScanReportToRegistry(
   scanReportId: string,
   payload: PublishToRegistryPayload,
 ): Promise<
-  { ok: true; job: RegistryPublishJob } | { ok: false; message: string }
+  { ok: true; job: RegistryPublishResponse } | { ok: false; message: string }
 > {
   try {
-    const job = await request<RegistryPublishJob>(
+    const job = await request<RegistryPublishResponse>(
       publishUrl(scanReportId),
       {
         method: "POST",
