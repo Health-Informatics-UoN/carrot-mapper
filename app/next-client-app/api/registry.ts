@@ -14,15 +14,17 @@ export interface PublishToRegistryPayload {
   license: string;
 }
 
-interface RegistryPublishResponse {
+export interface RegistryPublishJob {
   import_job_id: string;
-  status: string;
+  status: "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
   set_version: string;
 }
 
 export interface RegistryPublishVersions {
   latest_version: string | null;
   next_versions: Record<ReleaseType, string>;
+  // The in-flight publish, else the one that finished last.
+  latest_job: RegistryPublishJob | null;
 }
 
 /* ---- API Functions ---- */
@@ -56,10 +58,10 @@ export async function publishScanReportToRegistry(
   scanReportId: string,
   payload: PublishToRegistryPayload,
 ): Promise<
-  { ok: true; job: RegistryPublishResponse } | { ok: false; message: string }
+  { ok: true; job: RegistryPublishJob } | { ok: false; message: string }
 > {
   try {
-    const job = await request<RegistryPublishResponse>(
+    const job = await request<RegistryPublishJob>(
       publishUrl(scanReportId),
       {
         method: "POST",
