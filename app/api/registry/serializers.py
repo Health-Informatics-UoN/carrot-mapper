@@ -1,3 +1,5 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from registry.models import (
@@ -12,6 +14,7 @@ from registry.models import (
     Status,
     Term,
 )
+from registry.permissions import can_manage_version
 from registry.versions import ReleaseType
 
 
@@ -74,11 +77,35 @@ class NextVersionsSerializer(serializers.Serializer):
 
 
 class RegistryPublishJobSerializer(serializers.Serializer):
-    """A publish job's progress. error_message is omitted: it holds raw DAG errors."""
+    """
+    A publish job's progress. error_message is omitted: it holds raw DAG errors.
+
+    series and mapping_set identify the version the job loaded, so a client
+    can link to it; both are null until the import has created it.
+    """
 
     import_job_id = serializers.UUIDField(source="id")
     status = serializers.ChoiceField(choices=ImportJobStatus.choices)
     set_version = serializers.CharField(source="params.overrides.set_version")
+    series = serializers.SerializerMethodField()
+    mapping_set = serializers.SerializerMethodField()
+
+    @staticmethod
+    def _loaded_set(job: ImportJob) -> MappingSet | None:
+        # Cached on the job, as both fields read it.
+        if not hasattr(job, "_loaded_set"):
+            job._loaded_set = job.mapping_sets.only("pk", "series_id").first()
+        return job._loaded_set
+
+    @extend_schema_field(OpenApiTypes.UUID)
+    def get_series(self, obj) -> str | None:
+        loaded = self._loaded_set(obj)
+        return str(loaded.series_id) if loaded else None
+
+    @extend_schema_field(OpenApiTypes.UUID)
+    def get_mapping_set(self, obj) -> str | None:
+        loaded = self._loaded_set(obj)
+        return str(loaded.pk) if loaded else None
 
 
 class RegistryPublishVersionsSerializer(serializers.Serializer):
@@ -233,6 +260,9 @@ class MappingSetDetailSerializer(MappingSetListSerializer):
     subject_count = serializers.IntegerField(read_only=True)
     object_count = serializers.IntegerField(read_only=True)
     has_file = serializers.SerializerMethodField()
+    can_manage = serializers.SerializerMethodField(
+        help_text="Whether the caller may publish or withdraw this version."
+    )
 
     class Meta(MappingSetListSerializer.Meta):
         fields = MappingSetListSerializer.Meta.fields + [
@@ -246,10 +276,15 @@ class MappingSetDetailSerializer(MappingSetListSerializer):
             "subject_count",
             "object_count",
             "has_file",
+            "can_manage",
         ]
 
     def get_has_file(self, obj) -> bool:
         return bool(obj.file_key)
+
+    def get_can_manage(self, obj) -> bool:
+        request = self.context.get("request")
+        return bool(request) and can_manage_version(request.user, obj)
 
 
 class MappingSerializer(serializers.ModelSerializer):

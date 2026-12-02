@@ -392,6 +392,8 @@ class TestScanReportRegistryPublish(TestCase):
                 "import_job_id": str(job_id),
                 "status": ImportJobStatus.PENDING,
                 "set_version": "1.0.0",
+                "series": None,
+                "mapping_set": None,
             },
         )
 
@@ -409,6 +411,36 @@ class TestScanReportRegistryPublish(TestCase):
             params={"scan_report_id": self.scan_report.pk + 1}
         )
         self.assertIsNone(self.client.get(self.url).data["latest_job"])
+
+    @patch(TRIGGER, return_value="run")
+    def test_latest_job_identifies_the_version_it_loaded(self, mock_trigger):
+        self._add_rule()
+        job_id = self.client.post(self.url, self.body, format="json").data[
+            "import_job_id"
+        ]
+        # What the registry_import DAG does once the file is loaded.
+        series = MappingSetSeries.objects.create(
+            id=self.scan_report.uuid,
+            set_uri=scan_report_set_uri(self.scan_report),
+            publisher=self.author,
+            source_scan_report=self.scan_report,
+        )
+        mapping_set = MappingSet.objects.create(
+            series=series,
+            set_version="1.0.0",
+            title="Gender mappings",
+            origin_id=Origin.CARROT_DIRECT_PUBLISH,
+            status_id=Status.PUBLISHED,
+            import_job_id=job_id,
+            publisher=self.author,
+        )
+        ImportJob.objects.filter(pk=job_id).update(
+            status=ImportJobStatus.SUCCEEDED, finished_at=timezone.now()
+        )
+
+        latest_job = self.client.get(self.url).data["latest_job"]
+        self.assertEqual(latest_job["series"], str(series.id))
+        self.assertEqual(latest_job["mapping_set"], str(mapping_set.id))
 
     @patch(TRIGGER, return_value="run")
     def test_new_version_of_own_set_is_accepted(self, mock_trigger):
