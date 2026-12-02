@@ -39,6 +39,11 @@ const withParams = (url: string, params: RegistryListParams = {}) => {
 
 const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
 
+/**
+ * A page of a list. A 404 (the parent resource doesn't exist, or the page is
+ * past the end) is an empty page; any other failure, such as Django being
+ * down, throws so the route's error boundary shows instead of "0 results".
+ */
 async function getPage<T>(
   url: string,
   params?: RegistryListParams,
@@ -48,8 +53,8 @@ async function getPage<T>(
       cache: "no-store",
     });
   } catch (error) {
-    console.warn(`Failed to fetch ${url}: ${error}`);
-    return EMPTY_PAGE;
+    if (error instanceof ApiError && error.status === 404) return EMPTY_PAGE;
+    throw error;
   }
 }
 
@@ -63,18 +68,10 @@ async function getOrNull<T>(url: string): Promise<T | null> {
   }
 }
 
-export async function getRegistryMappings(params?: RegistryListParams) {
-  return getPage<Mapping>(readKeys.mappings, params);
-}
-
 export async function getRegistryMapping(id: string) {
   // Mapping ids are integers; anything else can't exist.
   if (!/^\d+$/.test(id)) return null;
   return getOrNull<Mapping>(readKeys.mapping(id));
-}
-
-export async function getRegistryMappingSets(params?: RegistryListParams) {
-  return getPage<MappingSet>(readKeys.mappingSets, params);
 }
 
 export async function getMappingSetSeries(seriesId: string) {
@@ -95,6 +92,7 @@ export async function getMappingSetVersionMappings(
   versionId: string,
   params?: RegistryListParams,
 ) {
+  if (!isUuid(seriesId) || !isUuid(versionId)) return EMPTY_PAGE;
   return getPage<Mapping>(
     readKeys.versionMappings(seriesId, versionId),
     params,

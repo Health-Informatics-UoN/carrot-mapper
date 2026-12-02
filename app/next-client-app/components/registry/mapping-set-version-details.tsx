@@ -63,6 +63,9 @@ export function MappingSetVersionDetails({
           <div className="flex items-end gap-2">
             <Detail label="Version" value={mappingSet.set_version} />
             {isLatest && <Badge variant="secondary">Latest</Badge>}
+            {mappingSet.status !== "PUBLISHED" && (
+              <Badge variant="outline">{mappingSet.status}</Badge>
+            )}
           </div>
           <Detail label="License" value={orDash(mappingSet.license)} />
           <Detail

@@ -35,7 +35,7 @@ export async function GET(
     const headers = new Headers({
       "cache-control": "no-cache, no-store, must-revalidate",
     });
-    for (const name of ["content-type", "content-disposition", "content-length"]) {
+    for (const name of ["content-type", "content-disposition"]) {
       const value = backendResponse.headers.get(name);
       if (value) headers.set(name, value);
     }

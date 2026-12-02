@@ -26,6 +26,9 @@ export function getMappingSetVersionColumns(
           {row.original.id === latestVersionId && (
             <Badge variant="secondary">Latest</Badge>
           )}
+          {row.original.status !== "PUBLISHED" && (
+            <Badge variant="outline">{row.original.status}</Badge>
+          )}
         </div>
       ),
     },
