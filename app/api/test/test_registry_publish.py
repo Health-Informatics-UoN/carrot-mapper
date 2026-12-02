@@ -5,6 +5,7 @@ from data.models import Concept
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
+from django.utils import timezone
 from mapping.models import (
     DataPartner,
     Dataset,
@@ -361,6 +362,7 @@ class TestScanReportRegistryPublish(TestCase):
             {
                 "latest_version": None,
                 "next_versions": {"major": "1.0.0", "minor": "1.0.0", "patch": "1.0.0"},
+                "latest_job": None,
             },
         )
 
@@ -372,8 +374,41 @@ class TestScanReportRegistryPublish(TestCase):
             {
                 "latest_version": "1.4.2",
                 "next_versions": {"major": "2.0.0", "minor": "1.5.0", "patch": "1.4.3"},
+                "latest_job": None,
             },
         )
+
+    @patch(TRIGGER, return_value="run")
+    def test_get_returns_latest_publish_job(self, mock_trigger):
+        self._add_rule()
+        job_id = self.client.post(self.url, self.body, format="json").data[
+            "import_job_id"
+        ]
+        self.client.force_authenticate(self.viewer)
+
+        self.assertEqual(
+            self.client.get(self.url).data["latest_job"],
+            {
+                "import_job_id": str(job_id),
+                "status": ImportJobStatus.PENDING,
+                "set_version": "1.0.0",
+            },
+        )
+
+        ImportJob.objects.filter(pk=job_id).update(
+            status=ImportJobStatus.FAILED,
+            error_message="boom",
+            finished_at=timezone.now(),
+        )
+        latest_job = self.client.get(self.url).data["latest_job"]
+        self.assertEqual(latest_job["status"], ImportJobStatus.FAILED)
+        self.assertNotIn("error_message", latest_job)
+
+        # Another scan report's publish isn't this one's.
+        ImportJob.objects.filter(pk=job_id).update(
+            params={"scan_report_id": self.scan_report.pk + 1}
+        )
+        self.assertIsNone(self.client.get(self.url).data["latest_job"])
 
     @patch(TRIGGER, return_value="run")
     def test_new_version_of_own_set_is_accepted(self, mock_trigger):
