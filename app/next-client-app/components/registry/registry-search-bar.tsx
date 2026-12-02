@@ -9,35 +9,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTypewriterPlaceholder } from "@/lib/hooks/useTypewriterPlaceholder";
-import {
-  SEARCH_EXAMPLES,
-  SEARCH_FIELDS,
-  SET_SEARCH_FIELDS,
-} from "@/constants/mapping-registry";
-import type { SearchField, View } from "@/types/mapping-registry";
+import type { SearchField, SearchFieldOption } from "@/types/mapping-registry";
+import { MatchHint } from "./match-hint";
 
 type RegistrySearchBarProps = {
-  view: View;
+  fieldOptions: SearchFieldOption[];
   field: SearchField;
   query: string;
-  isLoading: boolean;
   onFieldChange: (field: SearchField) => void;
   onQueryChange: (query: string) => void;
   mode?: "live" | "submit";
 };
 
 export function RegistrySearchBar({
-  view,
+  fieldOptions,
   field,
   query,
-  isLoading,
   onFieldChange,
   onQueryChange,
   mode = "live",
 }: RegistrySearchBarProps) {
-  const example = useTypewriterPlaceholder(SEARCH_EXAMPLES[field]);
-  const fieldOptions = view === "mappings" ? SEARCH_FIELDS : SET_SEARCH_FIELDS;
-  const hasQuery = query.trim().length > 0;
+  const selected = fieldOptions.find((option) => option.value === field);
+  const example = useTypewriterPlaceholder(selected?.examples ?? []);
 
   return (
     <div className="space-y-2">
@@ -48,7 +41,7 @@ export function RegistrySearchBar({
         >
           <SelectTrigger
             aria-label="Search by"
-            className="h-9 w-full shrink-0 sm:w-48"
+            className="h-9 w-full shrink-0 w-42"
           >
             <SelectValue placeholder="Search by" />
           </SelectTrigger>
@@ -73,20 +66,29 @@ export function RegistrySearchBar({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={`Try ${example}${query ? "" : "|"}`}
-            className="pl-9 pr-10"
+            className="pl-9 pr-28"
           />
-          {query && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Clear search text"
-              onClick={() => onQueryChange("")}
-              className="absolute right-2 top-1/2 size-6 -translate-y-1/2"
-            >
-              <X className="size-4" />
-            </Button>
-          )}
+          <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+            {query && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Clear search text"
+                onClick={() => onQueryChange("")}
+                className="size-6"
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+            {selected && (
+              <MatchHint
+                match={selected.match}
+                label={selected.label}
+                example={selected.examples[0]}
+              />
+            )}
+          </div>
         </div>
         {mode === "submit" ? (
           <Button type="submit" className="h-9 shrink-0 px-4">
@@ -98,11 +100,6 @@ export function RegistrySearchBar({
           </div>
         )}
       </div>
-      {mode === "live" && hasQuery && (
-        <p className="text-center text-xs text-muted-foreground" role="status">
-          {isLoading ? "Searching..." : "Results update as you type"}
-        </p>
-      )}
     </div>
   );
 }

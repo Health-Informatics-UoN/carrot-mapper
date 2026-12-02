@@ -2,32 +2,39 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { RegistryDataContent } from "./registry-data-content";
 import { RegistryHero } from "./registry-hero";
 import { RegistryLandingActions } from "./registry-landing-actions";
 import { RegistrySearchBar } from "./registry-search-bar";
-import type { RegistryStats, SearchField } from "@/types/mapping-registry";
+import {
+  DEFAULT_SEARCH_FIELD,
+  LANDING_SEARCH_FIELDS,
+  SET_SEARCH_FIELDS,
+} from "@/constants/mapping-registry";
+import type { SearchField } from "@/types/mapping-registry";
 
-export function RegistryLandingPage({ stats }: { stats: RegistryStats }) {
+export function RegistryLandingPage() {
   const router = useRouter();
-  const [field, setField] = useState<SearchField>("sourceTerm");
+  const [field, setField] = useState<SearchField>(
+    DEFAULT_SEARCH_FIELD.mappings,
+  );
   const [query, setQuery] = useState("");
 
   function submitSearch() {
+    const view = SET_SEARCH_FIELDS.some((option) => option.value === field)
+      ? "sets"
+      : "mappings";
     const params = new URLSearchParams();
     const trimmed = query.trim();
     if (trimmed) params.set("q", trimmed);
-    if (field !== "sourceTerm") params.set("field", field);
+    if (field !== DEFAULT_SEARCH_FIELD[view]) params.set("field", field);
     const search = params.toString();
-    router.push(`/registry/mappings${search ? `?${search}` : ""}`);
+    const path =
+      view === "sets" ? "/registry/mapping-sets" : "/registry/mappings";
+    router.push(`${path}${search ? `?${search}` : ""}`);
   }
 
   return (
     <div className="relative flex w-full flex-1 flex-col pb-3">
-      <div className="flex justify-end pt-3 md:-mr-4 lg:absolute lg:-right-4 lg:top-0 lg:z-10 lg:mr-0 lg:pt-0">
-        <RegistryDataContent stats={stats} />
-      </div>
-
       <div className="mx-auto grid w-full max-w-3xl flex-1 grid-rows-[1fr_auto_1fr] py-6">
         <RegistryHero compact={false} />
         <form
@@ -38,23 +45,14 @@ export function RegistryLandingPage({ stats }: { stats: RegistryStats }) {
         >
           <RegistrySearchBar
             mode="submit"
-            view="mappings"
+            fieldOptions={LANDING_SEARCH_FIELDS}
             field={field}
             query={query}
-            isLoading={false}
             onFieldChange={setField}
             onQueryChange={setQuery}
           />
         </form>
-        <RegistryLandingActions
-          onBrowse={(view) =>
-            router.push(
-              view === "mappings"
-                ? "/registry/mappings"
-                : "/registry/mapping-sets",
-            )
-          }
-        />
+        <RegistryLandingActions />
       </div>
     </div>
   );

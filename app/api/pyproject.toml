@@ -11,7 +11,7 @@ requires-python = "~=3.11.0"
 license = "MIT"
 
 dependencies = [
-    "django==5.2.18",
+    "django==5.2.19",
     "openpyxl==3.1.5",
     "django-select2==8.4.8",
     "django-extra-views>=0.16.0,<1.0",
@@ -19,21 +19,21 @@ dependencies = [
     "django-filter==26.2",
     "requests==2.34.2",
     "azure-common>=1.1.28,<2",
-    "azure-storage-queue==12.18.0",
-    "azure-storage-blob==12.31.0",
+    "azure-storage-queue==12.18.1",
+    "azure-storage-blob==12.31.1",
     "whitenoise==6.12.0",
-    "gunicorn==26.2.0",
+    "gunicorn==27.0.1",
     "graphviz==0.21",
     "drf-dynamic-fields>=0.4.0,<0.5",
     "django-cors-headers==4.9.0",
     "python-dotenv==1.2.4",
-    "azure-monitor-opentelemetry==1.8.11",
+    "azure-monitor-opentelemetry==1.8.12",
     "djangorestframework-simplejwt==5.5.1",
     "dj-rest-auth[with-social]==7.2.0",
     "drf-spectacular==0.30.0",
-    "django-allauth==65.21.0",
+    "django-allauth==65.22.1",
     "psycopg2-binary==2.9.13",
-    "boto3==1.43.121",
+    "boto3==1.44.10",
 ]
 
 [dependency-groups]

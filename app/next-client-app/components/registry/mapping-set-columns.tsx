@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
-import { ChevronRight } from "lucide-react";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import { formatDate, orDash } from "@/lib/registry/format";
+import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
 import type { MappingSet } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
 
@@ -27,58 +28,68 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
       accessorKey: "title",
       header: sortableHeader("Mapping set", "title"),
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.title}</span>
-      ),
-    },
-    {
-      accessorKey: "publisher",
-      header: sortableHeader("Published by", "publisher"),
-    },
-    {
-      accessorKey: "version",
-      header: sortableHeader("Version", "version"),
-    },
-    {
-      accessorKey: "license",
-      header: sortableHeader("License", "license"),
-    },
-    {
-      accessorKey: "publishedAt",
-      header: sortableHeader("Published", "publishedAt"),
-    },
-    {
-      id: "mappingCount",
-      header: () => (
-        <span className="text-sm font-semibold sm:text-base">Mappings</span>
-      ),
-      enableSorting: false,
-      cell: ({ row }) => (
-        <span className="tabular-nums">{row.original.mappings.length}</span>
-      ),
-    },
-    {
-      id: "details",
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title="Details"
-          className="flex h-8 items-center justify-end text-sm font-medium"
-        />
-      ),
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button asChild size="sm" variant="outline">
+        <div>
+          <Button asChild size="sm" variant="link">
             <Link
-              href={`/registry/mapping-sets/${row.original.id}`}
+              href={mappingSetHref(row.original.series)}
               onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
-              aria-label={`View details for ${row.original.title}, ${row.original.publisher}`}
+              aria-label={`View all versions of ${row.original.title}, ${orDash(row.original.publisher)}`}
             >
-              View <ChevronRight className="size-4" />
+              {row.original.title}
             </Link>
           </Button>
+          <Link
+            href={mappingSetVersionHref(row.original.series, row.original.id)}
+            onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappingSets)}
+            aria-label={`View version ${row.original.set_version} of ${row.original.title}`}
+            className="block px-3 text-xs text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Latest: v{row.original.set_version}
+          </Link>
         </div>
+      ),
+    },
+    {
+      id: "license_id",
+      accessorFn: (set) => orDash(set.license),
+      header: sortableHeader("License", "license_id"),
+    },
+    {
+      id: "publisher__username",
+      accessorFn: (set) => orDash(set.publisher),
+      header: sortableHeader("Published by", "publisher__username"),
+    },
+    {
+      id: "published_at",
+      accessorFn: (set) => formatDate(set.published_at),
+      header: sortableHeader("Published at", "published_at"),
+    },
+    {
+      id: "version_count",
+      accessorFn: (set) => set.version_count ?? 1,
+      header: () => (
+        <span className="flex items-center justify-center text-center">
+          Versions
+        </span>
+      ),
+      cell: ({ row }) => (
+        <span className="tabular-nums flex items-center justify-center">
+          {row.original.version_count ?? 1}
+        </span>
+      ),
+    },
+    {
+      id: "mapping_count",
+      header: () => (
+        <span className="flex items-center justify-center text-center">
+          Mappings count
+        </span>
+      ),
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="tabular-nums flex items-center justify-center">
+          {row.original.mapping_count}
+        </span>
       ),
     },
   ];

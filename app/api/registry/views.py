@@ -41,6 +41,7 @@ from registry.models import (
     MappingJustification,
     MappingSet,
     Predicate,
+    Status,
 )
 from registry.permissions import (
     CanManageMappingSetVersion,
@@ -211,6 +212,20 @@ def _count_mappings(field: str = "pk", distinct: bool = False) -> Coalesce:
     return Coalesce(Subquery(counts, output_field=IntegerField()), 0)
 
 
+def _count_published_versions() -> Coalesce:
+    """Correlated COUNT of PUBLISHED versions in a set's series."""
+    counts = (
+        MappingSet.objects.filter(
+            series_id=OuterRef("series_id"), status_id=Status.PUBLISHED
+        )
+        .order_by()
+        .values("series_id")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
+    return Coalesce(Subquery(counts, output_field=IntegerField()), 0)
+
+
 class PublicReadMixin:
     permission_classes = [AllowAny]
 
@@ -235,14 +250,20 @@ class MappingSetListView(PublicReadMixin, ListAPIView):
         "published_at",
         "publication_date",
         "mapping_count",
+        "version_count",
+        "license_id",
+        "publisher__username",
     ]
     ordering = ["-published_at", "-created_at"]
 
     def get_queryset(self):
         return (
             visible_mapping_sets(self.request.user)
-            .select_related("series")
-            .annotate(mapping_count=_count_mappings())
+            .select_related("series", "publisher")
+            .annotate(
+                mapping_count=_count_mappings(),
+                version_count=_count_published_versions(),
+            )
         )
 
 
@@ -270,7 +291,7 @@ class MappingSetSeriesDetailView(PublicReadMixin, RetrieveAPIView):
             Prefetch(
                 "versions",
                 queryset=visible_mapping_sets(user)
-                .select_related("series")
+                .select_related("series", "publisher")
                 .order_by(version_order().desc(), "-created_at", "-pk"),
                 to_attr="visible_versions",
             )
@@ -296,7 +317,15 @@ class MappingSetDetailView(PublicReadMixin, RetrieveAPIView):
     serializer_class = MappingSetDetailSerializer
 
     def get_queryset(self):
-        return version_detail_queryset(self)
+        return (
+            visible_versions_of_series(self)
+            .select_related("import_job", "series", "publisher")
+            .annotate(
+                mapping_count=_count_mappings(),
+                subject_count=_count_mappings("subject", distinct=True),
+                object_count=_count_mappings("object", distinct=True),
+            )
+        )
 
 
 class MappingSetDownloadView(PublicReadMixin, GenericAPIView):
@@ -352,13 +381,36 @@ class MappingQuerysetMixin:
     pagination_class = CustomPagination
     filter_backends = [DjangoFilterBackend, RelevanceOrderingFilter]
     filterset_class = MappingFilter
-    ordering_fields = ["id", "confidence", "mapping_date"]
+    ordering_fields = [
+        "id",
+        "confidence",
+        "mapping_date",
+        "subject__label",
+        "subject__canonical_iri",
+        "object__label",
+        "object__canonical_iri",
+        "object__prefix",
+        "predicate_id",
+        "mapping_justification_id",
+        "mapping_set__title",
+        "mapping_set__set_version",
+        "mapping_set__object_source",
+        "mapping_set__license_id",
+        "mapping_set__published_at",
+        "mapping_set__publisher__username",
+    ]
     ordering = ["id"]
 
     @staticmethod
     def with_related(qs):
         return qs.select_related(
-            "subject", "object", "mapping_set", "mapping_set__series"
+            "subject",
+            "predicate",
+            "object",
+            "mapping_justification",
+            "mapping_set",
+            "mapping_set__series",
+            "mapping_set__publisher",
         )
 
 
@@ -373,6 +425,24 @@ class MappingListView(PublicReadMixin, MappingQuerysetMixin, ListAPIView):
 
     def get_queryset(self):
         return self.with_related(published_mappings())
+
+
+class MappingDetailView(PublicReadMixin, RetrieveAPIView):
+    """
+    One mapping. Same visibility as its mapping set: PUBLISHED and WITHDRAWN
+    for everyone, DRAFT for the submitter and registry admins.
+    """
+
+    serializer_class = MappingSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Mapping.objects.none()
+        return MappingQuerysetMixin.with_related(
+            Mapping.objects.filter(
+                mapping_set__in=visible_mapping_sets(self.request.user)
+            )
+        )
 
 
 class MappingSetMappingsView(PublicReadMixin, MappingQuerysetMixin, ListAPIView):

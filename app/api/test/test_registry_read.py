@@ -462,3 +462,80 @@ class TestMappingSetDownload(RegistryReadTestBase):
             f"mapping-sets/{self.v2.series_id}/versions/{self.v2.id}/download/"
         )
         self.assertEqual(r.status_code, 503)
+
+
+class TestRegistryUiSupport(RegistryReadTestBase):
+    """Endpoints, filters and fields the registry web UI relies on."""
+
+    def test_mapping_detail(self):
+        r = self.get(f"mappings/{self.m3.id}/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["mapping_set"]["license"], "CC-BY-4.0")
+        self.assertEqual(r.data["mapping_set"]["object_source"], "OMOP")
+
+    def test_mapping_includes_predicate_and_justification_labels(self):
+        r = self.get(f"mappings/{self.m3.id}/")
+        self.assertEqual(r.data["predicate_label"], self.m3.predicate.label)
+        self.assertEqual(
+            r.data["mapping_justification_label"],
+            self.m3.mapping_justification.label,
+        )
+
+    def test_mapping_detail_follows_set_visibility(self):
+        self.assertEqual(self.get(f"mappings/{self.m_withdrawn.id}/").status_code, 200)
+        self.assertEqual(self.get(f"mappings/{self.m_draft.id}/").status_code, 404)
+        self.assertEqual(
+            self.get(f"mappings/{self.m_draft.id}/", user=self.owner).status_code, 200
+        )
+
+    def test_object_prefix_filter(self):
+        r = self.get("mappings/", object_prefix="omop")
+        self.assertEqual(self.ids(r), [self.m3.id])
+
+    def test_subject_prefix_filter(self):
+        r = self.get("mappings/", subject_prefix="CARROT")
+        self.assertCountEqual(self.ids(r), [self.m1.id, self.m2.id, self.m3.id])
+        r = self.get("mappings/", subject_prefix="omop")
+        self.assertEqual(self.ids(r), [])
+
+    def test_subject_label_filter_matches_subject_only(self):
+        r = self.get("mappings/", subject_label="gender")
+        self.assertEqual(self.ids(r), [self.m3.id])
+        # "diabetes" is an object label, not a subject label.
+        r = self.get("mappings/", subject_label="diabetes")
+        self.assertEqual(self.ids(r), [])
+
+    def test_object_label_filter_matches_object_only(self):
+        r = self.get("mappings/", object_label="diabetes")
+        self.assertCountEqual(self.ids(r), [self.m1.id, self.m2.id])
+        r = self.get("mappings/", object_label="gender")
+        self.assertEqual(self.ids(r), [])
+
+    def test_mappings_latest_filter(self):
+        r = self.get("mappings/", latest="true")
+        self.assertCountEqual(self.ids(r), [self.m2.id, self.m3.id])
+
+    def test_mapping_ordering_by_related_fields(self):
+        r = self.get("mappings/", ordering="-object__label")
+        self.assertEqual(self.ids(r)[-1], self.m3.id)  # "MALE" sorts last desc
+        r = self.get("mappings/", ordering="mapping_set__set_version")
+        self.assertEqual(self.ids(r)[0], self.m1.id)
+
+    def test_publisher_display_name(self):
+        self.v2.publisher = self.owner
+        self.v2.save()
+        r = self.get("mapping-sets/", latest="true")
+        self.assertEqual(r.data["results"][0]["publisher"], "owner")
+        self.owner.first_name, self.owner.last_name = "Ada", "Lovelace"
+        self.owner.save()
+        r = self.get(f"mappings/{self.m2.id}/")
+        self.assertEqual(r.data["mapping_set"]["publisher"], "Ada Lovelace")
+        r = self.get(f"mappings/{self.m1.id}/")
+        self.assertIsNone(r.data["mapping_set"]["publisher"])
+
+    def test_version_count_on_list(self):
+        r = self.get("mapping-sets/", latest="true")
+        self.assertEqual(len(r.data["results"]), 1)
+        self.assertEqual(r.data["results"][0]["version_count"], 2)
+        r = self.get("mapping-sets/", ordering="-version_count")
+        self.assertEqual(r.status_code, 200)

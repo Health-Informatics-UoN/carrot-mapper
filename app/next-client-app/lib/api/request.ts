@@ -20,7 +20,7 @@ const request = async <T>(url: string, options: RequestOptions = {}) => {
   const authMode = options.authMode ?? "token";
   const baseUrl = options.baseUrl ?? `${apiUrl}/api`;
 
-  let headers: Record<string, string> = { ...(options.headers || {}) };
+  const headers: Record<string, string> = { ...(options.headers || {}) };
 
   // Only add auth if required (for Django backend)
   if (authMode === "token") {

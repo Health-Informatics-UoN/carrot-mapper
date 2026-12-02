@@ -1,38 +1,82 @@
 import type { CSSProperties } from "react";
-import type { SearchField, SearchFieldOption } from "../types/mapping-registry";
+import type {
+  SearchField,
+  SearchFieldOption,
+  View,
+} from "../types/mapping-registry";
 
+// Only fields the registry API can search or filter on; `value` is the API filter
+// and `match` must mirror its lookup in app/api/registry/filters.py.
 export const SEARCH_FIELDS: SearchFieldOption[] = [
-  { value: "sourceTerm", label: "Source term" },
-  { value: "conceptId", label: "OMOP concept ID" },
-  { value: "mappingSet", label: "Mapping set" },
-  { value: "vocabulary", label: "Vocabulary" },
-  { value: "vocabularyVersion", label: "Vocabulary version" },
-  { value: "canonicalIri", label: "Canonical IRI" },
-  { value: "license", label: "License" },
-  { value: "predicate", label: "Predicate" },
-  { value: "justification", label: "Justification" },
+  {
+    value: "subject_label",
+    label: "Subject label",
+    match: "fuzzy",
+    examples: ["diabetes", "hypertension", "asthma", "chronic kidney disease"],
+  },
+  {
+    value: "object_label",
+    label: "Object label",
+    match: "fuzzy",
+    examples: ["Type 2 diabetes mellitus", "Essential hypertension", "Asthma"],
+  },
+  {
+    value: "subject_prefix",
+    label: "Subject prefix",
+    match: "exact",
+    examples: ["carrot"],
+  },
+  {
+    value: "object_prefix",
+    label: "Object prefix",
+    match: "exact",
+    examples: ["OMOP"],
+  },
+  {
+    value: "predicate",
+    label: "Predicate",
+    match: "exact",
+    examples: ["skos:exactMatch", "skos:closeMatch"],
+  },
+  {
+    value: "justification",
+    label: "Justification",
+    match: "exact",
+    examples: ["semapv:ManualMappingCuration", "semapv:LexicalMatching"],
+  },
 ];
 
 export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
-  { value: "mappingSet", label: "Mapping set title" },
-  { value: "publisher", label: "Published by" },
-  { value: "mappingSetVersion", label: "Version" },
-  { value: "license", label: "License" },
+  {
+    value: "q",
+    label: "Set Title",
+    match: "fuzzy",
+    examples: ["Clinical terminology", "Diabetes mappings"],
+  },
+  {
+    value: "license",
+    label: "Set License",
+    match: "exact",
+    examples: ["CC-BY-4.0", "CC0-1.0"],
+  },
 ];
 
-// Examples cycled through the search placeholder for each field.
-export const SEARCH_EXAMPLES: Record<SearchField, string[]> = {
-  sourceTerm: ["diabetes", "hypertension", "asthma", "chronic kidney disease"],
-  conceptId: ["201820", "317009", "316866"],
-  mappingSet: ["Clinical terminology", "Community OMOP mappings"],
-  vocabulary: ["SNOMED"],
-  vocabularyVersion: ["2025-09"],
-  canonicalIri: ["example.org/terms/diabetes"],
-  license: ["CC-BY-4.0", "CC0-1.0"],
-  predicate: ["skos:exactMatch", "skos:closeMatch"],
-  justification: ["ManualMappingCuration", "LexicalMatching"],
-  publisher: ["Researcher A", "Researcher C"],
-  mappingSetVersion: ["1.0.0", "1.2.0"],
+export const SEARCH_FIELDS_BY_VIEW: Record<View, SearchFieldOption[]> = {
+  mappings: SEARCH_FIELDS,
+  sets: SET_SEARCH_FIELDS,
+};
+
+// The landing page searches either view; the chosen field decides which.
+// Field values must stay unique across both lists.
+export const LANDING_SEARCH_FIELDS: SearchFieldOption[] = [
+  ...SEARCH_FIELDS,
+  ...SET_SEARCH_FIELDS,
+];
+
+/** The field searched in each view when none is chosen. */
+export const DEFAULT_SEARCH_FIELD: Record<View, SearchField> = {
+  mappings: "subject_label",
+  sets: "q",
 };
 
 export const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];

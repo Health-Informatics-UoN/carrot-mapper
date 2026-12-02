@@ -1,43 +1,27 @@
 import Link from "next/link";
-import { ArrowRight, CloudUpload, Layers } from "lucide-react";
+import { Layers, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { View } from "@/types/mapping-registry";
 
-type RegistryLandingActionsProps = {
-  onBrowse: (view: View) => void;
-};
-
-export function RegistryLandingActions({
-  onBrowse,
-}: RegistryLandingActionsProps) {
+export function RegistryLandingActions() {
   return (
-    <div className="flex flex-wrap items-start justify-center gap-2 pt-3">
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-7 px-2.5 text-xs"
-        onClick={() => onBrowse("mappings")}
-      >
-        Browse all mappings <ArrowRight className="size-3.5" />
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="h-7 px-2.5 text-xs"
-        onClick={() => onBrowse("sets")}
-      >
-        <Layers className="size-3.5" /> Mapping sets
-      </Button>
-      <Button
-        size="sm"
-        asChild
-        variant="outline"
-        className="h-7 px-2.5 text-xs"
-      >
-        <Link href="/scanreports/">
-          <CloudUpload className="size-3.5" /> Publish Mapping SSSOM
-        </Link>
-      </Button>
+    <div className="flex flex-wrap items-start justify-center gap-2 pt-5">
+      <Link href="/registry/mappings">
+        <Button size="lg" variant="secondary">
+          <Route className="size-4" /> All mappings
+        </Button>
+      </Link>
+      <Link href="/registry/mapping-sets">
+        <Button size="lg" variant="secondary">
+          <Layers className="size-4" /> All mapping sets
+        </Button>
+      </Link>
+      {/* TODO: Until we have the backend for this, hide the publish button. 
+      Also, we only render this if the user is logged in */}
+      {/* <Link href="#">
+        <Button size="lg" variant="outline">
+          <CloudUpload className="size-4" /> Publish Mappings
+        </Button>
+      </Link> */}
     </div>
   );
 }

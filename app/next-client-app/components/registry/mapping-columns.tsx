@@ -1,13 +1,22 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
-import { ChevronRight } from "lucide-react";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
+import {
+  justificationLabel,
+  omopVocabulary,
+  orDash,
+  predicateLabel,
+  termLabel,
+} from "@/lib/registry/format";
 import type { Mapping } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
+import { StackedCell } from "./stacked-cell";
 
-export function getMappingColumns(): ColumnDef<Mapping>[] {
+export function getMappingColumns({
+  fromMappingSetId,
+}: { fromMappingSetId?: string } = {}): ColumnDef<Mapping>[] {
   const sortableHeader = (
     title: string,
     sortName: string,
@@ -22,69 +31,106 @@ export function getMappingColumns(): ColumnDef<Mapping>[] {
       );
     };
 
-  return [
+  const columns: ColumnDef<Mapping>[] = [
     {
-      accessorKey: "sourceTerm",
-      header: sortableHeader("Source term", "sourceTerm"),
-      cell: ({ row }) => (
-        <span className="font-medium">{row.original.sourceTerm}</span>
-      ),
-    },
-    {
-      accessorKey: "targetConcept",
-      header: sortableHeader("Target concept", "targetConcept"),
-    },
-    {
-      accessorKey: "conceptId",
-      header: sortableHeader("Concept ID", "conceptId"),
-      cell: ({ row }) => (
-        <span className="font-mono text-xs">{row.original.conceptId}</span>
-      ),
-    },
-    {
-      accessorKey: "vocabulary",
-      header: sortableHeader("Vocabulary", "vocabulary"),
-    },
-    {
-      accessorKey: "publisher",
-      header: sortableHeader("Published by", "publisher"),
-    },
-    {
-      accessorKey: "mappingSet",
-      header: sortableHeader("Mapping set", "mappingSet"),
-      cell: ({ row }) => (
-        <div className="max-w-52 whitespace-normal">
-          {row.original.mappingSet}
-          <span className="block text-xs text-muted-foreground">
-            v{row.original.mappingSetVersion}
-          </span>
-        </div>
-      ),
-    },
-    {
-      id: "details",
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          title="Details"
-          className="flex h-8 items-center justify-end text-sm font-medium"
-        />
-      ),
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="text-right">
-          <Button asChild size="sm" variant="outline">
-            <Link
-              href={`/registry/mappings/${row.original.id}`}
-              onClick={() => rememberResultsUrl(RESULTS_URL_KEYS.mappings)}
-              aria-label={`View details for ${row.original.sourceTerm}, ${row.original.publisher}`}
+      id: "subject__label",
+      accessorFn: (mapping) => termLabel(mapping.subject),
+      header: sortableHeader("Subject", "subject__label"),
+      cell: ({ row }) => {
+        const { subject } = row.original;
+        return (
+          <StackedCell details={[subject.canonical_iri]}>
+            <Button
+              asChild
+              size="sm"
+              variant="link"
+              className="h-auto p-0 whitespace-normal text-left"
             >
-              View <ChevronRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
+              <Link
+                href={
+                  fromMappingSetId
+                    ? `/registry/mappings/${row.original.id}?fromMappingSet=${encodeURIComponent(fromMappingSetId)}`
+                    : `/registry/mappings/${row.original.id}`
+                }
+                onClick={
+                  fromMappingSetId
+                    ? undefined
+                    : () => rememberResultsUrl(RESULTS_URL_KEYS.mappings)
+                }
+                aria-label={`View details for ${termLabel(subject)}`}
+              >
+                {termLabel(subject)}
+              </Link>
+            </Button>
+          </StackedCell>
+        );
+      },
+    },
+    {
+      id: "predicate_id",
+      accessorFn: predicateLabel,
+      header: sortableHeader("Predicate", "predicate_id"),
+      cell: ({ row }) => (
+        <StackedCell
+          details={[row.original.predicate, row.original.mapping_cardinality]}
+        >
+          {predicateLabel(row.original)}
+        </StackedCell>
       ),
+    },
+    {
+      id: "object__label",
+      accessorFn: (mapping) => termLabel(mapping.object),
+      header: sortableHeader("Object", "object__label"),
+      cell: ({ row }) => {
+        const { object } = row.original;
+        return (
+          <StackedCell
+            details={[
+              object.canonical_iri,
+              omopVocabulary(row.original),
+              object.category,
+            ]}
+          >
+            {termLabel(object)}
+          </StackedCell>
+        );
+      },
+    },
+    {
+      id: "mapping_justification_id",
+      accessorFn: justificationLabel,
+      header: sortableHeader("Justification", "mapping_justification_id"),
+      cell: ({ row }) => {
+        const { mapping_justification, confidence } = row.original;
+        return (
+          <StackedCell
+            details={[
+              mapping_justification,
+              confidence != null ? `confidence ${confidence}` : null,
+            ]}
+          >
+            {justificationLabel(row.original)}
+          </StackedCell>
+        );
+      },
+    },
+    {
+      id: "mapping_set__title",
+      accessorFn: (mapping) => mapping.mapping_set.title,
+      header: sortableHeader("Mapping set", "mapping_set__title"),
+      cell: ({ row }) => {
+        const set = row.original.mapping_set;
+        return (
+          <StackedCell details={[`v${set.set_version}`, orDash(set.publisher)]}>
+            {set.title}
+          </StackedCell>
+        );
+      },
     },
   ];
+
+  if (!fromMappingSetId) return columns;
+  // Every row of one set version is in the same mapping set.
+  return columns.filter((column) => column.id !== "mapping_set__title");
 }

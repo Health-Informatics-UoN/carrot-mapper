@@ -1,46 +1,70 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DEFAULT_PAGE_SIZE,
+  DEFAULT_SEARCH_FIELD,
   PAGE_SIZE_OPTIONS,
   SEARCH_DEBOUNCE_MS,
-  SEARCH_FIELDS,
-  SET_SEARCH_FIELDS,
+  SEARCH_FIELDS_BY_VIEW,
 } from "@/constants/mapping-registry";
-import {
-  matchesMapping,
-  matchesMappingSet,
-  paginate,
-  sortRecords,
-} from "@/lib/registry/client-search";
-import {
-  getMappingSetById,
-  MOCK_MAPPINGS,
-  MOCK_MAPPING_SETS,
-  MOCK_STATS,
-} from "@/lib/registry/mock-data";
+import { toApiOrdering, toApiSearch } from "@/lib/registry/query";
 import type {
   Mapping,
   MappingSet,
+  RegistryListParams,
   SearchField,
-  Sort,
   View,
 } from "@/types/mapping-registry";
+
+/**
+ * Fetches a registry list page through the /api/registry Route Handler.
+ * Not a server action: those are queued one at a time per client and can't
+ * be cancelled, whereas this aborts with `signal` when superseded.
+ */
+async function fetchRegistryPage<T>(
+  resource: "mappings" | "mapping-sets",
+  params: RegistryListParams,
+  signal: AbortSignal,
+): Promise<PaginatedResponse<T>> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  });
+  let res: Response;
+  try {
+    res = await fetch(`/api/registry/${resource}?${query}`, { signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // The Next.js server itself couldn't be reached.
+    throw new RegistrySearchError(UNAVAILABLE_MESSAGE);
+  }
+  if (!res.ok) {
+    throw new RegistrySearchError(
+      res.status >= 500
+        ? UNAVAILABLE_MESSAGE
+        : "The search couldn't be completed. Try a different search term or field.",
+    );
+  }
+  return res.json();
+}
+
+const UNAVAILABLE_MESSAGE =
+  "The registry is unavailable right now, so results can't be loaded. Please try again shortly.";
+
+/** A failed search, with a message fit to show the user. */
+class RegistrySearchError extends Error {}
 
 export function useRegistrySearch(view: View = "mappings") {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const validFields = (
-    view === "mappings" ? SEARCH_FIELDS : SET_SEARCH_FIELDS
-  ).map((field) => field.value);
+  const validFields = SEARCH_FIELDS_BY_VIEW[view].map((field) => field.value);
+  const defaultField = DEFAULT_SEARCH_FIELD[view];
   const rawQuery = searchParams.get("q") ?? "";
   const urlField = searchParams.get("field") as SearchField | null;
   const field =
-    urlField && validFields.includes(urlField)
-      ? urlField
-      : ((view === "mappings" ? "sourceTerm" : "mappingSet") as SearchField);
+    urlField && validFields.includes(urlField) ? urlField : defaultField;
 
   const rawPage = Number(searchParams.get("p"));
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
@@ -49,30 +73,10 @@ export function useRegistrySearch(view: View = "mappings") {
     ? rawPageSize
     : DEFAULT_PAGE_SIZE;
 
-  const rawSort = searchParams.get("ordering");
-  const sortKeys =
-    view === "mappings"
-      ? new Set([
-          "sourceTerm",
-          "targetConcept",
-          "conceptId",
-          "vocabulary",
-          "publisher",
-          "mappingSet",
-          "mappingSetVersion",
-          "canonicalIri",
-          "license",
-          "predicate",
-          "justification",
-          "publishedAt",
-        ])
-      : new Set(["title", "publisher", "version", "license", "publishedAt"]);
-  let sort: Sort = null;
-  if (rawSort) {
-    const direction = rawSort.startsWith("-") ? "desc" : "asc";
-    const key = direction === "desc" ? rawSort.slice(1) : rawSort;
-    if (sortKeys.has(key)) sort = { key, direction };
-  }
+  // Mappings come from each set's latest version unless older ones are asked for.
+  const includeOlderVersions = searchParams.get("versions") === "all";
+
+  const ordering = toApiOrdering(searchParams.get("ordering"), view);
 
   const [inputQuery, setInputQuery] = useState(rawQuery);
   const lastWrittenQueryRef = useRef(rawQuery);
@@ -121,55 +125,106 @@ export function useRegistrySearch(view: View = "mappings") {
   }, [inputQuery, rawQuery, pushUrl]);
 
   const activeQuery = rawQuery.trim();
-  const isLoading = inputQuery.trim() !== rawQuery.trim();
 
-  const filteredMappings = useMemo(
-    () =>
-      sortRecords(
-        MOCK_MAPPINGS.filter((m) => matchesMapping(m, field, activeQuery)),
-        sort,
-      ),
-    [field, activeQuery, sort],
-  );
-  const filteredMappingSets = useMemo(
-    () =>
-      sortRecords(
-        MOCK_MAPPING_SETS.filter((s) =>
-          matchesMappingSet(s, field, activeQuery),
-        ),
-        sort,
-      ),
-    [field, activeQuery, sort],
-  );
-  const setForMapping = useCallback(
-    (mapping: Mapping): MappingSet | null =>
-      getMappingSetById(mapping.mappingSetId),
-    [],
-  );
+  const [results, setResults] = useState<{
+    key: string;
+    mappings: Mapping[];
+    mappingSets: MappingSet[];
+    total: number;
+    /** Set when the search failed, so the UI doesn't show it as "0 results". */
+    error: string | null;
+  } | null>(null);
 
-  const stats = MOCK_STATS;
-  const total =
-    view === "mappings" ? filteredMappings.length : filteredMappingSets.length;
-  const mappings = useMemo(
-    () => paginate(filteredMappings, page, pageSize),
-    [filteredMappings, page, pageSize],
-  );
-  const mappingSets = useMemo(
-    () => paginate(filteredMappingSets, page, pageSize),
-    [filteredMappingSets, page, pageSize],
-  );
+  // Bumped by retry() to re-run the same search.
+  const [attempt, setAttempt] = useState(0);
+
+  // Everything that determines the API request; a change triggers a fetch.
+  const requestKey = JSON.stringify({
+    view,
+    field,
+    q: activeQuery,
+    page,
+    pageSize,
+    ordering,
+    includeOlderVersions,
+    attempt,
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = {
+      ...toApiSearch(field, activeQuery),
+      p: page,
+      page_size: pageSize,
+      ordering,
+      // Mapping sets list their latest version; mappings come from each
+      // set's latest version unless older ones are asked for.
+      latest: view === "sets" || !includeOlderVersions ? "true" : undefined,
+    };
+    const load =
+      view === "mappings"
+        ? fetchRegistryPage<Mapping>(
+            "mappings",
+            params,
+            controller.signal,
+          ).then((res) => ({
+            mappings: res.results,
+            mappingSets: [],
+            total: res.count,
+          }))
+        : fetchRegistryPage<MappingSet>(
+            "mapping-sets",
+            params,
+            controller.signal,
+          ).then((res) => ({
+            mappings: [],
+            mappingSets: res.results,
+            total: res.count,
+          }));
+    load
+      .then((data) => ({ ...data, error: null }))
+      .catch((error: unknown) => ({
+        mappings: [],
+        mappingSets: [],
+        total: 0,
+        error:
+          error instanceof RegistrySearchError
+            ? error.message
+            : UNAVAILABLE_MESSAGE,
+      }))
+      .then((data) => {
+        // A superseded request is aborted; never show its (empty) result.
+        if (!controller.signal.aborted) {
+          setResults({ key: requestKey, ...data });
+        }
+      });
+    // Cancel the in-flight request when the inputs change or on unmount.
+    return () => controller.abort();
+    // requestKey captures every input used above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+
+  const isFetching = results?.key !== requestKey;
+  const isLoading = inputQuery.trim() !== rawQuery.trim() || isFetching;
+  const mappings = results?.mappings ?? [];
+  const mappingSets = results?.mappingSets ?? [];
+  const total = results?.total ?? 0;
+  const error = isFetching ? null : (results?.error ?? null);
 
   function changeField(nextField: SearchField) {
     pushUrl({
-      field:
-        nextField === (view === "mappings" ? "sourceTerm" : "mappingSet")
-          ? null
-          : nextField,
+      field: nextField === defaultField ? null : nextField,
       p: 1,
     });
   }
   function changeQuery(nextQuery: string) {
     setInputQuery(nextQuery);
+  }
+  function changeIncludeOlderVersions(include: boolean) {
+    pushUrl({ versions: include ? "all" : null, p: 1 });
+  }
+  function retry() {
+    setAttempt((n) => n + 1);
   }
   return {
     view,
@@ -177,14 +232,16 @@ export function useRegistrySearch(view: View = "mappings") {
     query: inputQuery,
     page,
     pageSize,
+    includeOlderVersions,
     isLoading,
     mappings,
     mappingSets,
     total,
-    stats,
+    error,
+    retry,
     changeField,
     changeQuery,
-    setForMapping,
+    changeIncludeOlderVersions,
   };
 }
 
