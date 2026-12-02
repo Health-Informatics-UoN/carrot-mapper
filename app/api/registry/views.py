@@ -77,10 +77,10 @@ class ScanReportRegistryPublishView(ScanReportPermissionMixin, GenericAPIView):
     """
     Publish a scan report's mappings to the Carrot Mappings Registry.
 
-    GET returns the set's latest version and the version each release type
-    would publish. POST (edit or admin rights on the scan report) publishes
-    the next version of the chosen release type. The import runs
-    asynchronously: the response carries the ImportJob id to poll.
+    GET returns the set's latest version, the version each release type
+    would publish, and the scan report's latest publish job. POST (edit or
+    admin rights on the scan report) publishes the next version of the chosen
+    release type. The import runs asynchronously: poll GET for its status.
     """
 
     queryset = ScanReport.objects.all()
