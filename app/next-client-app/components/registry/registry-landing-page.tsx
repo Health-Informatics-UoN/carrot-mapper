@@ -5,20 +5,32 @@ import { useRouter } from "next/navigation";
 import { RegistryHero } from "./registry-hero";
 import { RegistryLandingActions } from "./registry-landing-actions";
 import { RegistrySearchBar } from "./registry-search-bar";
+import {
+  DEFAULT_SEARCH_FIELD,
+  LANDING_SEARCH_FIELDS,
+  SET_SEARCH_FIELDS,
+} from "@/constants/mapping-registry";
 import type { SearchField } from "@/types/mapping-registry";
 
 export function RegistryLandingPage() {
   const router = useRouter();
-  const [field, setField] = useState<SearchField>("sourceTerm");
+  const [field, setField] = useState<SearchField>(
+    DEFAULT_SEARCH_FIELD.mappings,
+  );
   const [query, setQuery] = useState("");
 
   function submitSearch() {
+    const view = SET_SEARCH_FIELDS.some((option) => option.value === field)
+      ? "sets"
+      : "mappings";
     const params = new URLSearchParams();
     const trimmed = query.trim();
     if (trimmed) params.set("q", trimmed);
-    if (field !== "sourceTerm") params.set("field", field);
+    if (field !== DEFAULT_SEARCH_FIELD[view]) params.set("field", field);
     const search = params.toString();
-    router.push(`/registry/mappings${search ? `?${search}` : ""}`);
+    const path =
+      view === "sets" ? "/registry/mapping-sets" : "/registry/mappings";
+    router.push(`${path}${search ? `?${search}` : ""}`);
   }
 
   return (
@@ -33,10 +45,9 @@ export function RegistryLandingPage() {
         >
           <RegistrySearchBar
             mode="submit"
-            view="mappings"
+            fieldOptions={LANDING_SEARCH_FIELDS}
             field={field}
             query={query}
-            isLoading={false}
             onFieldChange={setField}
             onQueryChange={setQuery}
           />

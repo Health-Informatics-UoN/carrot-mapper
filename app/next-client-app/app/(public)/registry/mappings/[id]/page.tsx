@@ -1,11 +1,20 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import {
+  getMappingSetSeries,
+  getMappingSetVersion,
+  getRegistryMapping,
+} from "@/api/registry-read";
 import { MappingDetails } from "@/components/registry/mapping-details";
 import {
-  getMappingById,
-  getMappingSetById,
-  getMappingSetSeriesById,
-} from "@/lib/registry/mock-data";
+  isOlderThanLatestPublished,
+  latestPublishedId,
+  termLabel,
+} from "@/lib/registry/format";
+
+// Shared by generateMetadata and the page within one request.
+const loadMapping = cache((id: string) => getRegistryMapping(id));
 
 export async function generateMetadata({
   params,
@@ -13,11 +22,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const mapping = getMappingById(id);
+  const mapping = await loadMapping(id);
   return {
     title: mapping
-      ? `${mapping.sourceTerm} — Carrot Mappings Registry`
-      : "Mapping — Carrot Mappings Registry",
+      ? `${termLabel(mapping.subject)} — Carrot Mapping Registry`
+      : "Mapping — Carrot Mapping Registry",
   };
 }
 
@@ -30,28 +39,30 @@ export default async function RegistryMappingDetailPage({
 }) {
   const { id } = await params;
   const { fromMappingSet } = await searchParams;
-  const mapping = getMappingById(id);
+  const mapping = await loadMapping(id);
   if (!mapping) notFound();
+  const { id: versionId, series: seriesId } = mapping.mapping_set;
 
-  const candidate =
-    fromMappingSet === mapping.mappingSetId
-      ? getMappingSetById(fromMappingSet)
-      : undefined;
-  const parentSet = candidate?.mappings.some((item) => item.id === mapping.id)
-    ? candidate
-    : undefined;
+  const [mappingSet, series] = await Promise.all([
+    getMappingSetVersion(seriesId, versionId),
+    getMappingSetSeries(seriesId),
+  ]);
 
-  const latestVersion = getMappingSetSeriesById(mapping.seriesId)?.versions[0];
+  // Point at the latest published version when this mapping is in an older one.
+  const latestId = latestPublishedId(series);
   const newerVersion =
-    latestVersion && latestVersion.id !== mapping.mappingSetId
-      ? latestVersion
-      : undefined;
+    latestId && isOlderThanLatestPublished(series, versionId)
+      ? await getMappingSetVersion(seriesId, latestId)
+      : null;
 
   return (
     <MappingDetails
       mapping={mapping}
-      parentSet={parentSet}
-      newerVersion={newerVersion}
+      parentSet={
+        fromMappingSet === versionId ? (mappingSet ?? undefined) : undefined
+      }
+      curieMap={mappingSet?.curie_map}
+      newerVersion={newerVersion ?? undefined}
     />
   );
 }

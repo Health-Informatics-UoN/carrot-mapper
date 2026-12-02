@@ -13,7 +13,12 @@ from registry.models import (
     TermKind,
     TermLevel,
 )
-from registry.search import order_by_relevance, search_mapping_sets, search_terms
+from registry.search import (
+    order_by_relevance,
+    search_mapping_sets,
+    search_term_labels,
+    search_terms,
+)
 
 
 class CharInFilter(filters.BaseInFilter, filters.CharFilter):
@@ -113,6 +118,12 @@ class MappingFilter(filters.FilterSet):
     object_id = filters.CharFilter(
         field_name="object__canonical_iri", help_text="Exact object CURIE."
     )
+    subject_label = filters.CharFilter(
+        method="filter_subject_label", help_text="Fuzzy search over subject labels."
+    )
+    object_label = filters.CharFilter(
+        method="filter_object_label", help_text="Fuzzy search over object labels."
+    )
     predicate = CharInFilter(field_name="predicate_id")
     predicate_modifier = filters.ChoiceFilter(choices=PredicateModifier.choices)
     justification = CharInFilter(field_name="mapping_justification_id")
@@ -121,13 +132,40 @@ class MappingFilter(filters.FilterSet):
     object_source = filters.CharFilter(
         field_name="mapping_set__object_source", lookup_expr="iexact"
     )
+    subject_prefix = filters.CharFilter(
+        field_name="subject__prefix",
+        lookup_expr="iexact",
+        help_text="CURIE prefix of the subject, e.g. carrot.",
+    )
+    object_prefix = filters.CharFilter(
+        field_name="object__prefix",
+        lookup_expr="iexact",
+        help_text="CURIE prefix of the object, e.g. OMOP.",
+    )
     term_level = filters.ChoiceFilter(
         field_name="subject__ext_term_level", choices=TermLevel.choices
+    )
+    latest = filters.BooleanFilter(
+        method="filter_latest",
+        help_text="Only mappings in the highest PUBLISHED version of each set.",
     )
 
     class Meta:
         model = Mapping
         fields: list[str] = []
+
+    def filter_latest(self, queryset, name, value):
+        if not value:
+            return queryset
+        newest = (
+            MappingSet.objects.filter(
+                series_id=OuterRef("mapping_set__series_id"),
+                status_id=Status.PUBLISHED,
+            )
+            .order_by(version_order().desc(), "-created_at", "-pk")
+            .values("pk")[:1]
+        )
+        return queryset.filter(mapping_set_id=Subquery(newest))
 
     def filter_q(self, queryset, name, value):
         # Resolve q to terms first (trigram scan on the small Term table, using
@@ -136,6 +174,22 @@ class MappingFilter(filters.FilterSet):
             return queryset
         term_ids = search_terms(Term.objects.all(), value).values("pk")
         return queryset.filter(Q(subject_id__in=term_ids) | Q(object_id__in=term_ids))
+
+    def filter_subject_label(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        subjects = Term.objects.filter(kind=TermKind.SUBJECT)
+        return queryset.filter(
+            subject_id__in=search_term_labels(subjects, value).values("pk")
+        )
+
+    def filter_object_label(self, queryset, name, value):
+        if not value.strip():
+            return queryset
+        objects = Term.objects.filter(kind=TermKind.OBJECT)
+        return queryset.filter(
+            object_id__in=search_term_labels(objects, value).values("pk")
+        )
 
 
 class TermFilter(filters.FilterSet):

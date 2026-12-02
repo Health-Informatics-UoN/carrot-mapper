@@ -3,11 +3,11 @@
 import { Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useRegistrySearch } from "@/lib/hooks/useRegistrySearch";
+import { SEARCH_FIELDS_BY_VIEW } from "@/constants/mapping-registry";
 import type { View } from "@/types/mapping-registry";
 import { RegistryHero } from "./registry-hero";
 import { RegistrySearchBar } from "./registry-search-bar";
 import { RegistryResults } from "./registry-results";
-import { RegistryLandingActions } from "./registry-landing-actions";
 
 export function RegistryListPage({ view }: { view: View }) {
   const router = useRouter();
@@ -17,14 +17,12 @@ export function RegistryListPage({ view }: { view: View }) {
       <div className="mx-auto w-full max-w-3xl pt-4 pb-5">
         <RegistryHero compact />
         <RegistrySearchBar
-          view={view}
+          fieldOptions={SEARCH_FIELDS_BY_VIEW[view]}
           field={registry.field}
           query={registry.query}
-          isLoading={registry.isLoading}
           onFieldChange={registry.changeField}
           onQueryChange={registry.changeQuery}
         />
-        <RegistryLandingActions />
       </div>
 
       <RegistryResults
@@ -34,6 +32,8 @@ export function RegistryListPage({ view }: { view: View }) {
         mappings={registry.mappings}
         mappingSets={registry.mappingSets}
         total={registry.total}
+        error={registry.error}
+        onRetry={registry.retry}
         includeOlderVersions={registry.includeOlderVersions}
         onIncludeOlderVersionsChange={registry.changeIncludeOlderVersions}
         onBrowse={(nextView) => {

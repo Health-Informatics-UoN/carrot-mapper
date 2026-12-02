@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dialog";
 import { PublishToRegistryForm } from "./PublishToRegistryForm";
 
-
 /* ---- Interface ---- */
 
 interface Props {
@@ -32,7 +31,6 @@ export function PublishToRegistryDialog({
   scanReportId,
   scanReportName,
 }: Props) {
-
   // Dialog open or closed State.
 
   const [open, setOpen] = useState(false);
@@ -54,23 +52,31 @@ export function PublishToRegistryDialog({
           data-[state=closed]:slide-out-to-right-full
         "
       >
-
         {/* Display the dialog title and selected Scan Report details. */}
         <DialogHeader className="border-b border-border pb-5 text-left">
-          <DialogTitle>
-            Publish to Registry
-          </DialogTitle>
+          <DialogTitle>Publish to Registry</DialogTitle>
 
           <DialogDescription className="wrap=break-words pt-2 text-sm">
             <span className="mb-1 flex flex-wrap items-baseline gap-x-3">
-              <span>Scan Report Name: <strong className="font-semibold text-foreground">{scanReportName}</strong></span>
-              <span><span aria-hidden="true" className="mr-3 hidden sm:inline">|</span>ID: <strong className="font-semibold text-foreground">{scanReportId}</strong></span>
+              <span>
+                Scan Report Name:{" "}
+                <strong className="font-semibold text-foreground">
+                  {scanReportName}
+                </strong>
+              </span>
+              <span>
+                <span aria-hidden="true" className="mr-3 hidden sm:inline">
+                  |
+                </span>
+                ID:{" "}
+                <strong className="font-semibold text-foreground">
+                  {scanReportId}
+                </strong>
+              </span>
             </span>
-            Publish a mapping set to the Carrot Mappings Registry.
+            Publish a mapping set to the Carrot Mapping Registry.
           </DialogDescription>
-
         </DialogHeader>
-
 
         {/* Remounting on open resets unsaved form state for each session. */}
         {open && (
