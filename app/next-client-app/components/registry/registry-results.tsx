@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { AlertTriangle, ArrowRight, RotateCw, Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -20,6 +20,9 @@ type RegistryResultsProps = {
   mappingSets: MappingSet[];
   /** Total matching records across all pages, for the active view. */
   total: number;
+  /** Why the search failed, if it did; shown instead of an empty result. */
+  error: string | null;
+  onRetry: () => void;
   /** Whether mappings from older mapping set versions are listed too. */
   includeOlderVersions: boolean;
   onIncludeOlderVersionsChange: (include: boolean) => void;
@@ -33,6 +36,8 @@ export function RegistryResults({
   mappings,
   mappingSets,
   total,
+  error,
+  onRetry,
   includeOlderVersions,
   onIncludeOlderVersionsChange,
   onBrowse,
@@ -58,9 +63,13 @@ export function RegistryResults({
             <p className="mt-1 text-sm text-muted-foreground">
               {isLoading
                 ? "Searching..."
-                : `${total} ${noun}${total === 1 ? "" : "s"}`}
-              {trimmedQuery && !isLoading ? ` for “${trimmedQuery}”` : ""}
-              {isMappings && !isLoading && !includeOlderVersions
+                : error
+                  ? "Results unavailable"
+                  : `${total} ${noun}${total === 1 ? "" : "s"}`}
+              {trimmedQuery && !isLoading && !error
+                ? ` for “${trimmedQuery}”`
+                : ""}
+              {isMappings && !isLoading && !error && !includeOlderVersions
                 ? " in the latest set versions"
                 : ""}
             </p>
@@ -92,6 +101,18 @@ export function RegistryResults({
 
       {isLoading ? (
         <RegistryResultsLoading />
+      ) : error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/50 px-6 py-12 text-center"
+        >
+          <AlertTriangle className="mx-auto mb-3 size-9 text-destructive" />
+          <h3 className="font-semibold">Something went wrong</h3>
+          <p className="mt-2 text-sm text-muted-foreground">{error}</p>
+          <Button className="mt-4" variant="outline" onClick={onRetry}>
+            <RotateCw className="size-4" /> Try again
+          </Button>
+        </div>
       ) : total > 0 ? (
         <>
           {isMappings ? (

@@ -33,6 +33,8 @@ export function RegistryListPage({ view }: { view: View }) {
         mappings={registry.mappings}
         mappingSets={registry.mappingSets}
         total={registry.total}
+        error={registry.error}
+        onRetry={registry.retry}
         includeOlderVersions={registry.includeOlderVersions}
         onIncludeOlderVersionsChange={registry.changeIncludeOlderVersions}
         onBrowse={(nextView) => {

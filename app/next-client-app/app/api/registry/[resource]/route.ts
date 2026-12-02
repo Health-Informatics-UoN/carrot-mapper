@@ -52,10 +52,11 @@ export async function GET(
       // The client gave up on this request; nobody reads the response.
       return new NextResponse(null, { status: 499 });
     }
+    // Django couldn't be reached (down, restarting, network failure).
     console.error(`Error in registry ${resource} proxy:`, error);
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
+      { error: "The registry service could not be reached." },
+      { status: 502 },
     );
   }
 }

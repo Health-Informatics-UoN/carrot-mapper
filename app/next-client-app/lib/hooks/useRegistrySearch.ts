@@ -30,10 +30,29 @@ async function fetchRegistryPage<T>(
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== "") query.set(key, String(value));
   });
-  const res = await fetch(`/api/registry/${resource}?${query}`, { signal });
-  if (!res.ok) throw new Error(`Registry search failed (${res.status})`);
+  let res: Response;
+  try {
+    res = await fetch(`/api/registry/${resource}?${query}`, { signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // The Next.js server itself couldn't be reached.
+    throw new RegistrySearchError(UNAVAILABLE_MESSAGE);
+  }
+  if (!res.ok) {
+    throw new RegistrySearchError(
+      res.status >= 500
+        ? UNAVAILABLE_MESSAGE
+        : "The search couldn't be completed. Try a different search term or field.",
+    );
+  }
   return res.json();
 }
+
+const UNAVAILABLE_MESSAGE =
+  "The registry is unavailable right now, so results can't be loaded. Please try again shortly.";
+
+/** A failed search, with a message fit to show the user. */
+class RegistrySearchError extends Error {}
 
 export function useRegistrySearch(view: View = "mappings") {
   const router = useRouter();
@@ -112,7 +131,12 @@ export function useRegistrySearch(view: View = "mappings") {
     mappings: Mapping[];
     mappingSets: MappingSet[];
     total: number;
+    /** Set when the search failed, so the UI doesn't show it as "0 results". */
+    error: string | null;
   } | null>(null);
+
+  // Bumped by retry() to re-run the same search.
+  const [attempt, setAttempt] = useState(0);
 
   // Everything that determines the API request; a change triggers a fetch.
   const requestKey = JSON.stringify({
@@ -123,6 +147,7 @@ export function useRegistrySearch(view: View = "mappings") {
     pageSize,
     ordering,
     includeOlderVersions,
+    attempt,
   });
 
   useEffect(() => {
@@ -157,7 +182,16 @@ export function useRegistrySearch(view: View = "mappings") {
             total: res.count,
           }));
     load
-      .catch(() => ({ mappings: [], mappingSets: [], total: 0 }))
+      .then((data) => ({ ...data, error: null }))
+      .catch((error: unknown) => ({
+        mappings: [],
+        mappingSets: [],
+        total: 0,
+        error:
+          error instanceof RegistrySearchError
+            ? error.message
+            : UNAVAILABLE_MESSAGE,
+      }))
       .then((data) => {
         // A superseded request is aborted; never show its (empty) result.
         if (!controller.signal.aborted) {
@@ -175,6 +209,7 @@ export function useRegistrySearch(view: View = "mappings") {
   const mappings = results?.mappings ?? [];
   const mappingSets = results?.mappingSets ?? [];
   const total = results?.total ?? 0;
+  const error = isFetching ? null : (results?.error ?? null);
 
   function changeField(nextField: SearchField) {
     pushUrl({
@@ -188,6 +223,9 @@ export function useRegistrySearch(view: View = "mappings") {
   function changeIncludeOlderVersions(include: boolean) {
     pushUrl({ versions: include ? "all" : null, p: 1 });
   }
+  function retry() {
+    setAttempt((n) => n + 1);
+  }
   return {
     view,
     field,
@@ -199,6 +237,8 @@ export function useRegistrySearch(view: View = "mappings") {
     mappings,
     mappingSets,
     total,
+    error,
+    retry,
     changeField,
     changeQuery,
     changeIncludeOlderVersions,
