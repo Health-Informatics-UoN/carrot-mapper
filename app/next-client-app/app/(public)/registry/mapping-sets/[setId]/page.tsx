@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import {
   getMappingSetSeries,
   getMappingSetSeriesVersions,
-} from "@/api/registry";
+} from "@/api/registry-read";
 import { MappingSetSeriesDetails } from "@/components/registry/mapping-set-series-details";
 import { describingVersion, orderVersions } from "@/lib/registry/format";
 

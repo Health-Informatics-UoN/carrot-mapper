@@ -7,14 +7,33 @@ import {
   SEARCH_DEBOUNCE_MS,
   SEARCH_FIELDS_BY_VIEW,
 } from "@/constants/mapping-registry";
-import { getRegistryMappings, getRegistryMappingSets } from "@/api/registry";
 import { toApiOrdering, toApiSearch } from "@/lib/registry/query";
 import type {
   Mapping,
   MappingSet,
+  RegistryListParams,
   SearchField,
   View,
 } from "@/types/mapping-registry";
+
+/**
+ * Fetches a registry list page through the /api/registry Route Handler.
+ * Not a server action: those are queued one at a time per client and can't
+ * be cancelled, whereas this aborts with `signal` when superseded.
+ */
+async function fetchRegistryPage<T>(
+  resource: "mappings" | "mapping-sets",
+  params: RegistryListParams,
+  signal: AbortSignal,
+): Promise<PaginatedResponse<T>> {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  });
+  const res = await fetch(`/api/registry/${resource}?${query}`, { signal });
+  if (!res.ok) throw new Error(`Registry search failed (${res.status})`);
+  return res.json();
+}
 
 export function useRegistrySearch(view: View = "mappings") {
   const router = useRouter();
@@ -107,7 +126,7 @@ export function useRegistrySearch(view: View = "mappings") {
   });
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     const params = {
       ...toApiSearch(field, activeQuery),
       p: page,
@@ -119,12 +138,20 @@ export function useRegistrySearch(view: View = "mappings") {
     };
     const load =
       view === "mappings"
-        ? getRegistryMappings(params).then((res) => ({
+        ? fetchRegistryPage<Mapping>(
+            "mappings",
+            params,
+            controller.signal,
+          ).then((res) => ({
             mappings: res.results,
             mappingSets: [],
             total: res.count,
           }))
-        : getRegistryMappingSets(params).then((res) => ({
+        : fetchRegistryPage<MappingSet>(
+            "mapping-sets",
+            params,
+            controller.signal,
+          ).then((res) => ({
             mappings: [],
             mappingSets: res.results,
             total: res.count,
@@ -132,11 +159,13 @@ export function useRegistrySearch(view: View = "mappings") {
     load
       .catch(() => ({ mappings: [], mappingSets: [], total: 0 }))
       .then((data) => {
-        if (!cancelled) setResults({ key: requestKey, ...data });
+        // A superseded request is aborted; never show its (empty) result.
+        if (!controller.signal.aborted) {
+          setResults({ key: requestKey, ...data });
+        }
       });
-    return () => {
-      cancelled = true;
-    };
+    // Cancel the in-flight request when the inputs change or on unmount.
+    return () => controller.abort();
     // requestKey captures every input used above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);

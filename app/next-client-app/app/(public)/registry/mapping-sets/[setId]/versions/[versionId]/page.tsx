@@ -6,7 +6,7 @@ import {
   getMappingSetVersion,
   getMappingSetVersionMappings,
   getRegistryMapping,
-} from "@/api/registry";
+} from "@/api/registry-read";
 import { MappingSetVersionDetails } from "@/components/registry/mapping-set-version-details";
 import {
   DEFAULT_PAGE_SIZE,

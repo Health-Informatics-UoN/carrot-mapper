@@ -5,7 +5,7 @@ import {
   getMappingSetSeries,
   getMappingSetVersion,
   getRegistryMapping,
-} from "@/api/registry";
+} from "@/api/registry-read";
 import { MappingDetails } from "@/components/registry/mapping-details";
 import {
   isOlderThanLatestPublished,
