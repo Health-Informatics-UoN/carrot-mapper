@@ -29,8 +29,7 @@ export function RegistryHero({ compact }: RegistryHeroProps) {
       </Link>
       {!compact && (
         <p className="mt-2 text-sm text-muted-foreground sm:text-base">
-          Explore and reuse published mappings from source terms to OMOP
-          concepts.
+          Explore and reuse SSSOM mappings from source terms to OMOP concepts.
         </p>
       )}
     </div>
