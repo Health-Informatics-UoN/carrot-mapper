@@ -94,3 +94,16 @@ export function orderVersions(
 export function latestPublishedId(series: MappingSetSeries | null) {
   return series?.versions.find((version) => version.status === "PUBLISHED")?.id;
 }
+
+/** Whether a version sorts below its series' highest PUBLISHED version. */
+export function isOlderThanLatestPublished(
+  series: MappingSetSeries | null,
+  versionId: string,
+) {
+  const versions = series?.versions ?? [];
+  const latest = versions.findIndex(
+    (version) => version.status === "PUBLISHED",
+  );
+  const index = versions.findIndex((version) => version.id === versionId);
+  return latest !== -1 && index > latest;
+}

@@ -7,7 +7,11 @@ import {
   getRegistryMapping,
 } from "@/api/registry";
 import { MappingDetails } from "@/components/registry/mapping-details";
-import { latestPublishedId, termLabel } from "@/lib/registry/format";
+import {
+  isOlderThanLatestPublished,
+  latestPublishedId,
+  termLabel,
+} from "@/lib/registry/format";
 
 // Shared by generateMetadata and the page within one request.
 const loadMapping = cache((id: string) => getRegistryMapping(id));
@@ -47,7 +51,7 @@ export default async function RegistryMappingDetailPage({
   // Point at the latest published version when this mapping is in an older one.
   const latestId = latestPublishedId(series);
   const newerVersion =
-    latestId && latestId !== versionId
+    latestId && isOlderThanLatestPublished(series, versionId)
       ? await getMappingSetVersion(seriesId, latestId)
       : null;
 
