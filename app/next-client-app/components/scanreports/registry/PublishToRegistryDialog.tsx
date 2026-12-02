@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PublishToRegistryForm } from "./PublishToRegistryForm";
+import { cn } from "@/lib/utils";
 
 /* ---- Interface ---- */
 
@@ -45,13 +46,17 @@ export function PublishToRegistryDialog({
         <Button
           type="button"
           variant="outline"
-          className="text-foreground"
+          className={cn(
+            "text-foreground",
+            !!publishingJob &&
+              "cursor-not-allowed text-orange-500 border-orange-500",
+          )}
           disabled={!!publishingJob}
           aria-busy={!!publishingJob}
         >
           {publishingJob ? (
             <>
-              Publishing v{publishingJob.set_version}...
+              Publishing v{publishingJob.set_version} to Registry...
               <Loader2 className="size-4 animate-spin" />
             </>
           ) : (
