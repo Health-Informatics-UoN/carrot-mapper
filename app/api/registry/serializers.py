@@ -163,14 +163,39 @@ class TermSerializer(serializers.ModelSerializer):
         ]
 
 
+def publisher_name(mapping_set) -> str | None:
+    """Display name of the user who published a set: full name, else username."""
+    user = mapping_set.publisher
+    if user is None:
+        return None
+    return user.get_full_name() or user.username
+
+
 class MappingSetBriefSerializer(serializers.ModelSerializer):
     status = serializers.CharField(source="status_id")
     series = serializers.UUIDField(source="series_id", read_only=True)
     set_uri = serializers.CharField(source="series.set_uri", read_only=True)
+    license = serializers.CharField(source="license_id", allow_null=True)
+    publisher = serializers.SerializerMethodField()
 
     class Meta:
         model = MappingSet
-        fields = ["id", "series", "set_uri", "set_version", "title", "status"]
+        fields = [
+            "id",
+            "series",
+            "set_uri",
+            "set_version",
+            "title",
+            "status",
+            "license",
+            "publisher",
+            "object_source",
+            "object_source_version",
+            "published_at",
+        ]
+
+    def get_publisher(self, obj) -> str | None:
+        return publisher_name(obj)
 
 
 class MappingSetSeriesSerializer(serializers.ModelSerializer):
@@ -225,8 +250,10 @@ class MappingSetListSerializer(serializers.ModelSerializer):
     series = serializers.UUIDField(source="series_id", read_only=True)
     set_uri = serializers.CharField(source="series.set_uri", read_only=True)
     origin = serializers.CharField(source="origin_id")
-    license = serializers.CharField(source="license_id")
+    license = serializers.CharField(source="license_id", allow_null=True)
+    publisher = serializers.SerializerMethodField()
     mapping_count = serializers.IntegerField(read_only=True)
+    version_count = serializers.IntegerField(read_only=True, required=False)
 
     class Meta:
         model = MappingSet
@@ -248,8 +275,13 @@ class MappingSetListSerializer(serializers.ModelSerializer):
             "publication_date",
             "created_at",
             "published_at",
+            "publisher",
             "mapping_count",
+            "version_count",
         ]
+
+    def get_publisher(self, obj) -> str | None:
+        return publisher_name(obj)
 
 
 class ImportProvenanceSerializer(serializers.ModelSerializer):
@@ -284,8 +316,12 @@ class MappingSetDetailSerializer(MappingSetListSerializer):
 class MappingSerializer(serializers.ModelSerializer):
     subject = TermSerializer()
     predicate = serializers.CharField(source="predicate_id")
+    predicate_label = serializers.CharField(source="predicate.label", read_only=True)
     object = TermSerializer()
     mapping_justification = serializers.CharField(source="mapping_justification_id")
+    mapping_justification_label = serializers.CharField(
+        source="mapping_justification.label", read_only=True
+    )
     mapping_set = MappingSetBriefSerializer()
 
     class Meta:
@@ -295,14 +331,22 @@ class MappingSerializer(serializers.ModelSerializer):
             "mapping_set",
             "subject",
             "predicate",
+            "predicate_label",
             "predicate_modifier",
             "object",
             "mapping_justification",
+            "mapping_justification_label",
             "mapping_cardinality",
             "confidence",
             "author_ids",
+            "author_labels",
+            "creator_ids",
+            "creator_labels",
             "reviewer_ids",
             "mapping_date",
+            "publication_date",
+            "mapping_source",
+            "mapping_provider",
             "comment",
             "extra_metadata",
             "other",

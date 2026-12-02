@@ -2,7 +2,6 @@
 
 import request from "@/lib/api/request";
 import { ApiError } from "@/lib/api/error";
-
 /* ---- Interfaces ---- */
 
 export type ReleaseType = "major" | "minor" | "patch";
@@ -33,11 +32,17 @@ const publishUrl = (scanReportId: string) =>
 
 export async function getRegistryPublishVersions(
   scanReportId: string,
-): Promise<{ ok: true; versions: RegistryPublishVersions } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; versions: RegistryPublishVersions }
+  | { ok: false; message: string }
+> {
   try {
-    const versions = await request<RegistryPublishVersions>(publishUrl(scanReportId), {
-      cache: "no-store",
-    });
+    const versions = await request<RegistryPublishVersions>(
+      publishUrl(scanReportId),
+      {
+        cache: "no-store",
+      },
+    );
     return { ok: true, versions };
   } catch (error) {
     if (error instanceof ApiError && error.message !== "An error occurred") {
@@ -50,18 +55,26 @@ export async function getRegistryPublishVersions(
 export async function publishScanReportToRegistry(
   scanReportId: string,
   payload: PublishToRegistryPayload,
-): Promise<{ ok: true; job: RegistryPublishResponse } | { ok: false; message: string }> {
+): Promise<
+  { ok: true; job: RegistryPublishResponse } | { ok: false; message: string }
+> {
   try {
-    const job = await request<RegistryPublishResponse>(publishUrl(scanReportId), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const job = await request<RegistryPublishResponse>(
+      publishUrl(scanReportId),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
     return { ok: true, job };
   } catch (error) {
     if (error instanceof ApiError && error.message !== "An error occurred") {
       return { ok: false, message: error.message };
     }
-    return { ok: false, message: "Could not start publication. Please try again." };
+    return {
+      ok: false,
+      message: "Could not start publication. Please try again.",
+    };
   }
 }

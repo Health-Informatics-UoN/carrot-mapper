@@ -1,0 +1,97 @@
+import type { CSSProperties } from "react";
+import type {
+  SearchField,
+  SearchFieldOption,
+  View,
+} from "../types/mapping-registry";
+
+// Only fields the registry API can search or filter on; `value` is the API filter
+// and `match` must mirror its lookup in app/api/registry/filters.py.
+export const SEARCH_FIELDS: SearchFieldOption[] = [
+  {
+    value: "subject_label",
+    label: "Subject label",
+    match: "fuzzy",
+    examples: ["diabetes", "hypertension", "asthma", "chronic kidney disease"],
+  },
+  {
+    value: "object_label",
+    label: "Object label",
+    match: "fuzzy",
+    examples: ["Type 2 diabetes mellitus", "Essential hypertension", "Asthma"],
+  },
+  {
+    value: "subject_prefix",
+    label: "Subject prefix",
+    match: "exact",
+    examples: ["carrot"],
+  },
+  {
+    value: "object_prefix",
+    label: "Object prefix",
+    match: "exact",
+    examples: ["OMOP"],
+  },
+  {
+    value: "predicate",
+    label: "Predicate",
+    match: "exact",
+    examples: ["skos:exactMatch", "skos:closeMatch"],
+  },
+  {
+    value: "justification",
+    label: "Justification",
+    match: "exact",
+    examples: ["semapv:ManualMappingCuration", "semapv:LexicalMatching"],
+  },
+];
+
+export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
+  {
+    value: "q",
+    label: "Set Title",
+    match: "fuzzy",
+    examples: ["Clinical terminology", "Diabetes mappings"],
+  },
+  {
+    value: "license",
+    label: "Set License",
+    match: "exact",
+    examples: ["CC-BY-4.0", "CC0-1.0"],
+  },
+];
+
+export const SEARCH_FIELDS_BY_VIEW: Record<View, SearchFieldOption[]> = {
+  mappings: SEARCH_FIELDS,
+  sets: SET_SEARCH_FIELDS,
+};
+
+// The landing page searches either view; the chosen field decides which.
+// Field values must stay unique across both lists.
+export const LANDING_SEARCH_FIELDS: SearchFieldOption[] = [
+  ...SEARCH_FIELDS,
+  ...SET_SEARCH_FIELDS,
+];
+
+/** The field searched in each view when none is chosen. */
+export const DEFAULT_SEARCH_FIELD: Record<View, SearchField> = {
+  mappings: "subject_label",
+  sets: "q",
+};
+
+export const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50];
+export const DEFAULT_PAGE_SIZE = 10;
+export const SEARCH_DEBOUNCE_MS = 350;
+
+export const RESULTS_URL_KEYS = {
+  mappings: "registry:lastMappingsUrl",
+  mappingSets: "registry:lastMappingSetsUrl",
+} as const;
+
+// Keeps the dialogs fading/zooming in place instead of sliding in from the top-left.
+export const STATIC_DIALOG_STYLE = {
+  "--tw-enter-translate-x": "0px",
+  "--tw-enter-translate-y": "0px",
+  "--tw-exit-translate-x": "0px",
+  "--tw-exit-translate-y": "0px",
+} as CSSProperties;

@@ -38,3 +38,4 @@ jspm_packages
 .next
 # next-agents-md
 .next-docs/
+*.tsbuildinfo

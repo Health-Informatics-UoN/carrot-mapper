@@ -5,10 +5,10 @@ description = "Add your description here"
 requires-python = ">=3.11.5"
 dependencies = [
     "apache-airflow>=3.3.2,<4",
-    "apache-airflow-providers-amazon==9.39.0",
-    "apache-airflow-providers-microsoft-azure==15.2.1",
-    "apache-airflow-providers-postgres==7.1.1",
-    "apache-airflow-providers-keycloak==0.11.2",
+    "apache-airflow-providers-amazon==9.41.0",
+    "apache-airflow-providers-microsoft-azure==15.4.0",
+    "apache-airflow-providers-postgres==7.1.2",
+    "apache-airflow-providers-keycloak==0.13.0",
     "openpyxl==3.1.5",
 ]
 
