@@ -95,6 +95,18 @@ export function latestPublishedId(series: MappingSetSeries | null) {
   return series?.versions.find((version) => version.status === "PUBLISHED")?.id;
 }
 
+/**
+ * The version that describes a series (title, description, publisher): its
+ * latest published one, else its newest when none is published yet.
+ */
+export function describingVersion(
+  series: MappingSetSeries,
+  versions: MappingSet[],
+): MappingSet | undefined {
+  const latestId = latestPublishedId(series);
+  return versions.find((version) => version.id === latestId) ?? versions[0];
+}
+
 /** Whether a version sorts below its series' highest PUBLISHED version. */
 export function isOlderThanLatestPublished(
   series: MappingSetSeries | null,

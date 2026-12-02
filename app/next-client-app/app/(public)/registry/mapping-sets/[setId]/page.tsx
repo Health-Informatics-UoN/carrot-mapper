@@ -6,7 +6,7 @@ import {
   getMappingSetSeriesVersions,
 } from "@/api/registry";
 import { MappingSetSeriesDetails } from "@/components/registry/mapping-set-series-details";
-import { orderVersions } from "@/lib/registry/format";
+import { describingVersion, orderVersions } from "@/lib/registry/format";
 
 // Shared by generateMetadata and the page within one request.
 const loadSeries = cache(async (setId: string) => {
@@ -28,7 +28,7 @@ export async function generateMetadata({
   const loaded = await loadSeries(setId);
   return {
     title: loaded
-      ? `${loaded.versions[0]?.title ?? loaded.series.set_uri} — Carrot Mapping Registry`
+      ? `${describingVersion(loaded.series, loaded.versions)?.title ?? loaded.series.set_uri} — Carrot Mapping Registry`
       : "Mapping set — Carrot Mapping Registry",
   };
 }

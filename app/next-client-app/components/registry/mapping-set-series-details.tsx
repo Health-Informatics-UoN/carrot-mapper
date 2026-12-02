@@ -2,7 +2,13 @@ import Link from "next/link";
 import { Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
-import { EMPTY, formatDate, orDash } from "@/lib/registry/format";
+import {
+  EMPTY,
+  describingVersion,
+  formatDate,
+  latestPublishedId,
+  orDash,
+} from "@/lib/registry/format";
 import type { MappingSet, MappingSetSeries } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
@@ -16,7 +22,9 @@ export function MappingSetSeriesDetails({
   /** The series' versions with full details, newest first. */
   versions: MappingSet[];
 }) {
-  const latest = versions[0];
+  const latestId = latestPublishedId(series);
+  const latest = versions.find((version) => version.id === latestId);
+  const described = describingVersion(series, versions);
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5 py-6">
@@ -34,11 +42,11 @@ export function MappingSetSeriesDetails({
       <div className="space-y-5">
         <h2 className="text-lg font-semibold">Mapping set details</h2>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Detail label="Title" value={latest.title ?? series.set_uri} />
-          {latest?.description ? (
-            <Detail label="Description" value={latest.description} />
+          <Detail label="Title" value={described?.title ?? series.set_uri} />
+          {described?.description ? (
+            <Detail label="Description" value={described.description} />
           ) : null}
-          <Detail label="Published by" value={orDash(latest?.publisher)} />
+          <Detail label="Published by" value={orDash(described?.publisher)} />
           <Detail
             label="Latest version"
             value={latest ? latest.set_version : EMPTY}
@@ -52,7 +60,10 @@ export function MappingSetSeriesDetails({
 
         <div className="border-t pt-5">
           <h2 className="mb-3 text-lg font-semibold">Versions</h2>
-          <MappingSetVersionsTable versions={versions} />
+          <MappingSetVersionsTable
+            versions={versions}
+            latestVersionId={latestId}
+          />
         </div>
       </div>
     </div>
