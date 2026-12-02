@@ -6,7 +6,6 @@ import {
   CircleDot,
   ExternalLink,
   Home,
-  Layers,
   Link as LinkIcon,
   Target,
 } from "lucide-react";
@@ -232,7 +231,8 @@ export function MappingDetails({
                     : `${mappingSetVersionHref(mapping.mapping_set.series, mapping.mapping_set.id)}?fromMapping=${encodeURIComponent(mapping.id)}`
                 }
               >
-                <Layers className="size-4" /> View mapping set
+                View mapping set
+                <ArrowRight className="size-4" />
               </Link>
             </Button>
           </div>

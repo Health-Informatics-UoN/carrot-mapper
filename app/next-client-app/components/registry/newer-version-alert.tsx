@@ -4,7 +4,6 @@ import { Mapping, MappingSet } from "@/types/mapping-registry";
 import { History } from "lucide-react";
 import Link from "next/link";
 
-/** A cell's main value with supporting details underneath. */
 export function NewerVersionAlert({
   mapping,
   newerVersion,
