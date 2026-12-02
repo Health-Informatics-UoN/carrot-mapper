@@ -4,6 +4,7 @@ from typing import Any
 from activity_log.models import ScopeType, Verb
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import F, QuerySet
 from django.utils import timezone
 from mapping.models import MappingRule, ScanReport
 from rest_framework import status
@@ -71,8 +72,36 @@ def latest_set_version(scan_report: ScanReport) -> str | None:
         ) from e
 
 
+def _publish_jobs(scan_report: ScanReport) -> QuerySet[ImportJob]:
+    return ImportJob.objects.filter(
+        origin_id=Origin.CARROT_DIRECT_PUBLISH,
+        params__scan_report_id=scan_report.pk,
+    )
+
+
+def in_flight_publish_job(scan_report: ScanReport) -> ImportJob | None:
+    """The scan report's PENDING or RUNNING publish, if any (at most one)."""
+    return (
+        _publish_jobs(scan_report)
+        .filter(status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING])
+        .first()
+    )
+
+
+def latest_publish_job(scan_report: ScanReport) -> ImportJob | None:
+    """The in-flight publish, else the one that finished most recently."""
+    return in_flight_publish_job(scan_report) or (
+        _publish_jobs(scan_report)
+        .order_by(F("finished_at").desc(nulls_last=True))
+        .first()
+    )
+
+
 def next_versions(scan_report: ScanReport) -> dict[str, Any]:
-    """The latest version and the version each release type would publish."""
+    """
+    The latest version, the version each release type would publish, and
+    the scan report's latest publish job.
+    """
     latest = latest_set_version(scan_report)
     return {
         "latest_version": latest,
@@ -80,6 +109,7 @@ def next_versions(scan_report: ScanReport) -> dict[str, Any]:
             release_type: bump(latest, release_type)
             for release_type in ReleaseType.values
         },
+        "latest_job": latest_publish_job(scan_report),
     }
 
 
@@ -151,11 +181,7 @@ def submit_direct_publish(
 
         # One publish per scan report at a time: the next version is derived
         # from the loaded ones, so a second publish would get the same number.
-        in_flight = ImportJob.objects.filter(
-            origin_id=Origin.CARROT_DIRECT_PUBLISH,
-            status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING],
-            params__scan_report_id=scan_report.pk,
-        ).first()
+        in_flight = in_flight_publish_job(scan_report)
         if in_flight:
             if in_flight.params.get("overrides") == overrides:
                 return in_flight, False
