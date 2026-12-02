@@ -163,12 +163,31 @@ def submit_direct_publish(
                 }
             )
 
+        # A blank title or description keeps the set's first version's.
+        title = metadata.get("title", "")
+        description = metadata.get("description", "")
+        first = (
+            MappingSet.objects.filter(series=series)
+            .order_by("created_at")
+            .values("title", "description")
+            .first()
+            if series is not None
+            else None
+        )
+        if first is not None:
+            title = title or first["title"]
+            description = description or first["description"]
+        if not title:
+            raise ValidationError(
+                {"title": ["A title is required for the first publish."]}
+            )
+
         set_version = bump(latest_set_version(scan_report), metadata["release_type"])
         overrides = {
             "set_uri": set_uri,
             "set_version": set_version,
-            "title": metadata["title"],
-            "description": metadata.get("description", ""),
+            "title": title,
+            "description": description,
             "license": metadata["license"].pk,
             "status": metadata["status"],
             "include_author_orcid_ids": metadata.get("include_author_orcid_ids", False),

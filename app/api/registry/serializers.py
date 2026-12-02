@@ -29,7 +29,16 @@ class LicenseSerializer(serializers.ModelSerializer):
 class ScanReportRegistryPublishSerializer(serializers.Serializer):
     """Set-level metadata for publishing a scan report's mappings to the registry."""
 
-    title = serializers.CharField(max_length=500)
+    title = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text=(
+            "Required for the first publish; when blank, later versions keep "
+            "the set's first version's title."
+        ),
+    )
     release_type = serializers.ChoiceField(
         choices=ReleaseType.choices,
         help_text=(

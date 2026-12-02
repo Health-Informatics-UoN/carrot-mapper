@@ -280,11 +280,14 @@ class TestScanReportRegistryPublish(TestCase):
         )
         return series
 
-    def _add_version(self, version, status=Status.PUBLISHED):
+    def _add_version(
+        self, version, status=Status.PUBLISHED, title="Existing", description=""
+    ):
         MappingSet.objects.create(
             series=self._series(source_scan_report=self.scan_report),
             set_version=version,
-            title="Existing",
+            title=title,
+            description=description,
             origin_id=Origin.CARROT_DIRECT_PUBLISH,
             source_scan_report=self.scan_report,
             status_id=status,
@@ -426,6 +429,34 @@ class TestScanReportRegistryPublish(TestCase):
         response = self.client.post(self.url, self.body, format="json")
 
         self.assertEqual(response.status_code, 202)
+
+    @patch(TRIGGER, return_value="run")
+    def test_blank_metadata_reuses_the_first_versions(self, mock_trigger):
+        self._add_rule()
+        self._add_version("1.0.0", title="First title", description="First one")
+        self._add_version("1.1.0", title="Renamed", description="Second one")
+
+        response = self.client.post(
+            self.url, {**self.body, "title": "", "description": ""}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 202)
+        overrides = mock_trigger.call_args.args[0]["overrides"]
+        self.assertEqual(overrides["title"], "First title")
+        self.assertEqual(overrides["description"], "First one")
+
+    @patch(TRIGGER)
+    def test_title_is_required_for_the_first_publish(self, mock_trigger):
+        self._add_rule()
+        body = {key: value for key, value in self.body.items() if key != "title"}
+
+        for request_body in (body, {**body, "title": "  "}):
+            with self.subTest(title=request_body.get("title")):
+                response = self.client.post(self.url, request_body, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("title", response.data)
+        mock_trigger.assert_not_called()
 
     @patch(TRIGGER)
     def test_conflict_when_set_uri_belongs_to_another_publisher(self, mock_trigger):

@@ -47,13 +47,16 @@ interface FormValues {
 
 // Yup schema for validating required fields and input length.
 // The first publish is always 1.0.0, so a release type is only needed after it.
-const buildValidationSchema = (requireReleaseType: boolean) =>
+// The title is only entered on the first publish; new versions keep the set's title.
+const buildValidationSchema = (isNewVersion: boolean) =>
   Yup.object({
-    title: Yup.string()
-      .trim()
-      .max(500, "Title must be 500 characters or fewer.")
-      .required("Title is required."),
-    releaseType: requireReleaseType
+    title: isNewVersion
+      ? Yup.string()
+      : Yup.string()
+          .trim()
+          .max(500, "Title must be 500 characters or fewer.")
+          .required("Title is required."),
+    releaseType: isNewVersion
       ? Yup.string().required("Choose the kind of release.")
       : Yup.string(),
     license: Yup.string().required("License is required."),
