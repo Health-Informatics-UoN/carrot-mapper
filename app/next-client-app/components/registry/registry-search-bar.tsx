@@ -16,7 +16,6 @@ type RegistrySearchBarProps = {
   fieldOptions: SearchFieldOption[];
   field: SearchField;
   query: string;
-  isLoading: boolean;
   onFieldChange: (field: SearchField) => void;
   onQueryChange: (query: string) => void;
   mode?: "live" | "submit";

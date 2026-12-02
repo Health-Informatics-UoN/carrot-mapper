@@ -48,7 +48,6 @@ export function RegistryLandingPage() {
             fieldOptions={LANDING_SEARCH_FIELDS}
             field={field}
             query={query}
-            isLoading={false}
             onFieldChange={setField}
             onQueryChange={setQuery}
           />

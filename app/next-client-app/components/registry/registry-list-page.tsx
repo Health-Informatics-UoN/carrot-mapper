@@ -20,7 +20,6 @@ export function RegistryListPage({ view }: { view: View }) {
           fieldOptions={SEARCH_FIELDS_BY_VIEW[view]}
           field={registry.field}
           query={registry.query}
-          isLoading={registry.isLoading}
           onFieldChange={registry.changeField}
           onQueryChange={registry.changeQuery}
         />
