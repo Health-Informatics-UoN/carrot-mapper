@@ -58,17 +58,14 @@ export async function publishScanReportToRegistry(
   scanReportId: string,
   payload: PublishToRegistryPayload,
 ): Promise<
-  { ok: true; job: RegistryPublishResponse } | { ok: false; message: string }
+  { ok: true; job: RegistryPublishJob } | { ok: false; message: string }
 > {
   try {
-    const job = await request<RegistryPublishResponse>(
-      publishUrl(scanReportId),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
+    const job = await request<RegistryPublishJob>(publishUrl(scanReportId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
     return { ok: true, job };
   } catch (error) {
     if (error instanceof ApiError && error.message !== "An error occurred") {
