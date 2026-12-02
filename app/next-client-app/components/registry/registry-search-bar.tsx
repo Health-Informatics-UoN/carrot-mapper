@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { useTypewriterPlaceholder } from "@/lib/hooks/useTypewriterPlaceholder";
 import type { SearchField, SearchFieldOption } from "@/types/mapping-registry";
+import { MatchHint } from "./match-hint";
 
 type RegistrySearchBarProps = {
   fieldOptions: SearchFieldOption[];
@@ -29,9 +30,8 @@ export function RegistrySearchBar({
   onQueryChange,
   mode = "live",
 }: RegistrySearchBarProps) {
-  const example = useTypewriterPlaceholder(
-    fieldOptions.find((option) => option.value === field)?.examples ?? [],
-  );
+  const selected = fieldOptions.find((option) => option.value === field);
+  const example = useTypewriterPlaceholder(selected?.examples ?? []);
 
   return (
     <div className="space-y-2">
@@ -67,20 +67,29 @@ export function RegistrySearchBar({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={`Try ${example}${query ? "" : "|"}`}
-            className="pl-9 pr-10"
+            className="pl-9 pr-28"
           />
-          {query && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Clear search text"
-              onClick={() => onQueryChange("")}
-              className="absolute right-2 top-1/2 size-6 -translate-y-1/2"
-            >
-              <X className="size-4" />
-            </Button>
-          )}
+          <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+            {query && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Clear search text"
+                onClick={() => onQueryChange("")}
+                className="size-6"
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+            {selected && (
+              <MatchHint
+                match={selected.match}
+                label={selected.label}
+                example={selected.examples[0]}
+              />
+            )}
+          </div>
         </div>
         {mode === "submit" ? (
           <Button type="submit" className="h-9 shrink-0 px-4">

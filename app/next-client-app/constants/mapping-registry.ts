@@ -5,28 +5,43 @@ import type {
   View,
 } from "../types/mapping-registry";
 
-// Only fields the registry API can search or filter on; `value` is the API filter.
+// Only fields the registry API can search or filter on; `value` is the API filter
+// and `match` must mirror its lookup in app/api/registry/filters.py.
 export const SEARCH_FIELDS: SearchFieldOption[] = [
   {
     value: "subject_label",
     label: "Subject label",
+    match: "fuzzy",
     examples: ["diabetes", "hypertension", "asthma", "chronic kidney disease"],
   },
   {
     value: "object_label",
     label: "Object label",
+    match: "fuzzy",
     examples: ["Type 2 diabetes mellitus", "Essential hypertension", "Asthma"],
   },
-  { value: "subject_prefix", label: "Subject prefix", examples: ["carrot"] },
-  { value: "object_prefix", label: "Object prefix", examples: ["OMOP"] },
+  {
+    value: "subject_prefix",
+    label: "Subject prefix",
+    match: "exact",
+    examples: ["carrot"],
+  },
+  {
+    value: "object_prefix",
+    label: "Object prefix",
+    match: "exact",
+    examples: ["OMOP"],
+  },
   {
     value: "predicate",
     label: "Predicate",
+    match: "exact",
     examples: ["skos:exactMatch", "skos:closeMatch"],
   },
   {
     value: "justification",
     label: "Justification",
+    match: "exact",
     examples: ["semapv:ManualMappingCuration", "semapv:LexicalMatching"],
   },
 ];
@@ -35,11 +50,13 @@ export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
   {
     value: "q",
     label: "Set Title",
+    match: "fuzzy",
     examples: ["Clinical terminology", "Diabetes mappings"],
   },
   {
     value: "license",
     label: "Set License",
+    match: "exact",
     examples: ["CC-BY-4.0", "CC0-1.0"],
   },
 ];

@@ -9,9 +9,13 @@ export type SearchField =
   | "justification"
   | "license";
 
+/** How the registry API matches the search text for a field. */
+export type SearchMatch = "fuzzy" | "exact";
+
 export type SearchFieldOption = {
   value: SearchField;
   label: string;
+  match: SearchMatch;
   /** Cycled through the search box placeholder. */
   examples: string[];
 };
