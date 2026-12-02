@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
 import { RegistryVersionField } from "./RegistryVersionField";
+import { Tooltips } from "@/components/core/Tooltips";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -170,9 +171,15 @@ export function PublishToRegistryForm({ scanReportId, onCancel }: Props) {
             <section className="space-y-4 border-b border-border pb-3">
               {/* Required mapping set title. */}
               <div className="space-y-2">
-                <Label htmlFor="registry-title">
-                  Title <RequiredIndicator />
-                </Label>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="registry-title">
+                    Title <RequiredIndicator />
+                  </Label>
+                  <Tooltips
+                    content="The title of the mapping set. Only required for the first publish."
+                    side="right"
+                  />
+                </div>
                 <Input
                   id="registry-title"
                   name="title"
