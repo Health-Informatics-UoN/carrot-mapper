@@ -4,13 +4,18 @@ import { Detail } from "./detail";
 export function Section({
   title,
   children,
+  icon,
 }: {
   title: string;
   children: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
     <div>
-      <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+        {icon}
+        {title}
+      </h2>
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</dl>
     </div>
   );

@@ -3,9 +3,12 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
+  CircleDot,
   ExternalLink,
   Home,
   Layers,
+  Link as LinkIcon,
+  Target,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -127,7 +130,7 @@ export function MappingDetails({
           </div>
         </div>
 
-        <Section title="Subject">
+        <Section title="Subject" icon={<CircleDot className="size-4" />}>
           <Detail
             label="Label"
             value={termLabel(subject)}
@@ -141,7 +144,7 @@ export function MappingDetails({
           ])}
         </Section>
 
-        <Section title="Mapping">
+        <Section title="Mapping" icon={<LinkIcon className="size-4" />}>
           <Detail
             label="Predicate"
             value={predicateLabel(mapping)}
@@ -175,7 +178,7 @@ export function MappingDetails({
           ])}
         </Section>
 
-        <Section title="Object">
+        <Section title="Object" icon={<Target className="size-4" />}>
           <Detail
             label="Label"
             value={termLabel(object)}
