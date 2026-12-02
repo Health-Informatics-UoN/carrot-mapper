@@ -167,7 +167,7 @@ class MappingSetPublishView(MappingSetStatusView):
 
 class MappingSetWithdrawView(MappingSetStatusView):
     """
-    Withdraw a published mapping set. For its publisher and registry admins.
+    Withdraw a published mapping set. For its publisher, the owner of its mapping set, and registry admins.
 
     The set stays available by id and for download, with the reason given, but
     leaves default listings and search. Sets are never deleted.
