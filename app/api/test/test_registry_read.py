@@ -161,6 +161,51 @@ class TestMappingSetList(RegistryReadTestBase):
             r = self.get("mapping-sets/", user=user, status="DRAFT")
             self.assertEqual(self.ids(r), [str(self.draft.id)])
 
+    def test_mine_lists_the_callers_versions_in_any_requested_status(self):
+        published = self.make_set(
+            "Owner's set",
+            "1.0.0",
+            Status.PUBLISHED,
+            set_uri="https://x/mine",
+            publisher=self.owner,
+        )
+        r = self.get(
+            "mapping-sets/",
+            user=self.owner,
+            mine="true",
+            status="DRAFT,PUBLISHED,WITHDRAWN",
+        )
+        self.assertCountEqual(self.ids(r), [str(self.draft.id), str(published.id)])
+
+    def test_mine_includes_versions_of_a_set_the_caller_owns(self):
+        series = MappingSetSeries.objects.create(
+            set_uri="https://x/owned", publisher=self.owner
+        )
+        by_editor = MappingSet.objects.create(
+            series=series,
+            set_version="1.0.0",
+            title="Edited",
+            origin_id=Origin.SSSOM_UPLOAD,
+            status_id=Status.PUBLISHED,
+            publisher=self.other,
+        )
+        r = self.get("mapping-sets/", user=self.owner, mine="true")
+        self.assertEqual(self.ids(r), [str(by_editor.id)])
+
+    def test_mine_excludes_other_peoples_versions_even_for_admins(self):
+        r = self.get(
+            "mapping-sets/",
+            user=self.admin,
+            mine="true",
+            status="DRAFT,PUBLISHED,WITHDRAWN",
+        )
+        self.assertEqual(self.ids(r), [])
+
+    def test_mine_is_empty_when_signed_out(self):
+        r = self.get("mapping-sets/", mine="true")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.ids(r), [])
+
     def test_latest_returns_newest_version_per_set_uri(self):
         r = self.get("mapping-sets/", latest="true")
         self.assertEqual(self.ids(r), [str(self.v2.id)])

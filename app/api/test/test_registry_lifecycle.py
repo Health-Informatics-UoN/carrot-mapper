@@ -229,3 +229,22 @@ class TestWhoManagesAVersion(LifecycleTestBase):
         self.assertEqual(r.status_code, 404)
         draft.refresh_from_db()
         self.assertEqual(draft.status_id, Status.DRAFT)
+
+    def test_detail_says_who_may_manage_the_version(self):
+        published = self.make_set(status=Status.PUBLISHED, publisher=self.editor)
+        url = f"{BASE}{self.series.id}/versions/{published.id}/"
+        for user, expected in (
+            (self.editor, True),  # the version's publisher
+            (self.owner, True),  # the set's owner
+            (self.admin, True),
+            (self.other, False),
+            (None, False),
+        ):
+            with self.subTest(user=user and user.username):
+                self.client.force_authenticate(user)
+                self.assertIs(self.client.get(url).data["can_manage"], expected)
+
+    def test_status_change_response_says_the_caller_may_manage_it(self):
+        draft = self.make_set()
+        r = self.post(draft, "publish", self.owner)
+        self.assertIs(r.data["can_manage"], True)
