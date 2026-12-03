@@ -19,6 +19,10 @@ export interface PublishToRegistryPayload {
   release_type: ReleaseType;
   include_author_orcid_ids: boolean;
   license: string;
+  status: PublishStatus;
+  // Must be true: the publisher accepts the Registry Terms.
+  accept_terms: boolean;
+  terms_version: string;
 }
 
 export interface RegistryPublishJob {
