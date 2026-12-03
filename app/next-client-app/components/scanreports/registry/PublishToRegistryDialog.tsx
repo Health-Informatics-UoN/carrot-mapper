@@ -49,7 +49,7 @@ export function PublishToRegistryDialog({
           className={cn(
             "text-foreground",
             !!publishingJob &&
-              "cursor-not-allowed text-orange-500 border-orange-500",
+              "cursor-not-allowed text-orange-600 border-orange-600",
           )}
           disabled={!!publishingJob}
           aria-busy={!!publishingJob}
@@ -71,7 +71,7 @@ export function PublishToRegistryDialog({
       {/* Responsive dialog with a right-to-centre opening animation. */}
       <DialogContent
         className="
-          max-h-[calc(100svh-2rem)] max-w-[calc(100%-2rem)] sm:max-w-xl
+          max-h-[calc(100svh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl
           data-[state=open]:slide-in-from-right-full
           data-[state=closed]:slide-out-to-right-full
         "

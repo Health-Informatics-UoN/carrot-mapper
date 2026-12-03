@@ -1,5 +1,5 @@
 """
-Import SSSOM files into the Carrot Mappings Registry (the registry_import DAG).
+Import SSSOM files into the Carrot Mapping Registry (the registry_import DAG).
 
 One file per DAG step, in order:
 

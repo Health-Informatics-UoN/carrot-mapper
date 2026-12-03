@@ -19,7 +19,6 @@ export interface PublishToRegistryPayload {
   release_type: ReleaseType;
   include_author_orcid_ids: boolean;
   license: string;
-  status: PublishStatus;
 }
 
 export interface RegistryPublishJob {

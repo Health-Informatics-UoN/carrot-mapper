@@ -68,7 +68,7 @@ export function RegistryVersionField({
       {/* Field label, required indicator and information tooltip. */}
       <div className="flex items-center gap-1">
         <span id={labelId} className="text-sm font-medium">
-          Mapping Set Version{" "}
+          New release type{" "}
           {requiresSelection && (
             <span aria-hidden="true">
               <RequiredIndicator />
@@ -77,9 +77,9 @@ export function RegistryVersionField({
         </span>
 
         <Tooltips
-          content="Versions follow Semantic Versioning."
+          content="Choose the type of release you would like to have for this new publication. Versions follow Semantic Versioning."
           link="https://semver.org/"
-          side="top"
+          side="right"
         />
       </div>
 

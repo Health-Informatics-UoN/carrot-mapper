@@ -54,7 +54,8 @@ if DATABASE_URL:
         DATABASE_URL.replace("postgresql://", "postgres://", 1),
     )
 
-# What SSSOM files usually cite, and what the registry stores (license_sync).
+# What SSSOM files usually cite, and how the registry stores it. CC-BY-4.0 isn't
+# on the seeded allowlist; the cc_by_license fixture adds it for these tests.
 CC_BY = "https://creativecommons.org/licenses/by/4.0/"
 SPDX_CC_BY = "https://spdx.org/licenses/CC-BY-4.0"
 
@@ -189,8 +190,9 @@ def cleanup(conn):
 @pytest.fixture(autouse=True)
 def cc_by_license(conn):
     """
-    CC-BY-4.0 as the license_sync DAG stores it. Inserted only when missing
-    (a synced database already has it), and then removed afterwards.
+    CC-BY-4.0, the license these tests publish with, stored as SPDX's IRI.
+    It isn't on the registry's seeded allowlist, so it's inserted when missing
+    and then removed afterwards.
     """
     if not DATABASE_URL:
         yield
@@ -329,6 +331,36 @@ def fetch(conn, query, *params):
         result = cursor.fetchall()
     conn.rollback()
     return result
+
+
+# ---------------------------------------------------------------------------
+# The seeded licence allowlist (API migration
+# 0010_open_licenses_and_terms_acceptance): CC0-1.0 and PDDL-1.0 for now.
+# CC-BY-4.0 is left out: the cc_by_license fixture adds it for every test.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "iri, license_id",
+    [
+        # SSSOM files usually cite the deed or the legal code, not SPDX's page
+        ("https://creativecommons.org/publicdomain/zero/1.0/", "CC0-1.0"),
+        ("http://creativecommons.org/publicdomain/zero/1.0/legalcode", "CC0-1.0"),
+        ("https://spdx.org/licenses/CC0-1.0", "CC0-1.0"),
+        ("http://opendatacommons.org/licenses/pddl/1.0/", "PDDL-1.0"),
+        ("https://www.opendatacommons.org/licenses/pddl/1-0/", "PDDL-1.0"),
+        ("https://spdx.org/licenses/PDDL-1.0", "PDDL-1.0"),
+        # open, but not on the first launch's allowlist
+        ("https://creativecommons.org/licenses/by-sa/4.0/", None),
+        ("http://www.opendatacommons.org/licenses/odbl/1.0/", None),
+        ("https://opendatacommons.org/licenses/by/1-0/", None),
+        ("https://opensource.org/licenses/MIT", None),
+        ("https://www.apache.org/licenses/LICENSE-2.0", None),
+    ],
+)
+def test_seeded_licenses_match_common_iris(conn, iri, license_id):
+    parsed = SimpleNamespace(metadata={"license": iri})
+    assert file_license_id(conn, parsed) == license_id
 
 
 # ---------------------------------------------------------------------------
@@ -1238,8 +1270,7 @@ def test_dag_publishes_a_scan_report(conn, cleanup, user, storage, scan_report):
     # The stored file is the exporter's, with the set identity from the request
     text = storage.blobs[("registry-sssom", row["file_key"])].decode()
     assert text.startswith(f"#mapping_set_id: {set_uri}\n#mapping_set_version: 1.0.0\n")
-    # SPDX's IRI once license_sync has run; a database upgraded from before
-    # #1551 keeps the old seeded creativecommons.org IRI until then
+    # whatever IRI the database holds for CC-BY-4.0 (the cc_by_license fixture's)
     [(license_iri,)] = fetch(
         conn, "SELECT license_iri FROM registry_license WHERE id = 'CC-BY-4.0'"
     )

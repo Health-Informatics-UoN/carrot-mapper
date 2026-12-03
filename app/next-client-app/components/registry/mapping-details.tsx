@@ -26,6 +26,7 @@ import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
+import { LicenseLink } from "./license-link";
 import { BackToResultsLink } from "./back-to-results-link";
 import { NewerVersionAlert } from "./newer-version-alert";
 import { Section, optional, slotValue } from "./mapping-details-helpers";
@@ -245,7 +246,7 @@ export function MappingDetails({
             <Detail label="Version" value={mapping.mapping_set.set_version} />
             <Detail
               label="License"
-              value={orDash(mapping.mapping_set.license)}
+              value={<LicenseLink license={mapping.mapping_set.license} />}
             />
             <Detail
               label="Published on"
