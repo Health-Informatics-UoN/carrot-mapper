@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { AlertCircle, ExternalLink, FileText, InfoIcon } from "lucide-react";
-import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
+import { AlertCircle, ExternalLink, FileText } from "lucide-react";
 import { getRegistryLicenses, type RegistryLicense } from "@/api/licenses";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
 import {
@@ -12,13 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { LICENSE_SUMMARIES } from "@/constants/mapping-registry";
+import { Tooltips } from "@/components/core/Tooltips";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -98,29 +92,10 @@ export function RegistryLicenseField({
             <RequiredIndicator />
           </span>
         </span>
-        <TooltipProvider delayDuration={100}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="License information"
-                className="ml-1 text-muted-foreground"
-              >
-                <InfoIcon className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipPortal>
-              <TooltipContent
-                collisionPadding={8}
-                className="max-w-[min(24rem,calc(100vw-2rem))] text-center whitespace-pre-wrap"
-              >
-                The Registry accepts open licences only. Others may reuse your
-                mappings under the licence you choose, and it can&apos;t be
-                changed once published.
-              </TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
-        </TooltipProvider>
+        <Tooltips
+          content="The Registry accepts open licences only. Others may reuse your mappings under the licence you choose, and it can't be changed once published."
+          side="right"
+        />
       </div>
 
       {loading ? (
