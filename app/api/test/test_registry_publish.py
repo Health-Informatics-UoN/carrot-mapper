@@ -48,7 +48,9 @@ OPEN_LICENSE_IDS = {
     "ODbL-1.0",
 }
 
-seed_migration = importlib.import_module("registry.migrations.0010_seed_open_licenses")
+seed_migration = importlib.import_module(
+    "registry.migrations.0010_open_licenses_and_terms_acceptance"
+)
 
 
 def reseed():
