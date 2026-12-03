@@ -25,7 +25,7 @@ def set_trigram_threshold(sender, connection, **kwargs):
 class RegistryConfig(AppConfig):
     name = "registry"
     label = "registry"
-    verbose_name = "Carrot Mappings Registry"
+    verbose_name = "Carrot Mapping Registry"
 
     def ready(self):
         connection_created.connect(

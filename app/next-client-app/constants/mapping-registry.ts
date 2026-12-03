@@ -57,7 +57,7 @@ export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
     value: "license",
     label: "Set License",
     match: "exact",
-    examples: ["CC-BY-4.0", "CC0-1.0"],
+    examples: ["CC0-1.0", "PDDL-1.0"],
   },
 ];
 
@@ -95,3 +95,21 @@ export const STATIC_DIALOG_STYLE = {
   "--tw-exit-translate-x": "0px",
   "--tw-exit-translate-y": "0px",
 } as CSSProperties;
+
+// Version of the Registry Terms shown at /registry/terms. Keep in sync with
+// REGISTRY_TERMS_VERSION in app/api/registry/models.py, which records the
+// version each publisher accepted; bump both whenever the terms change.
+export const REGISTRY_TERMS_VERSION = "2026-12-interim";
+export const REGISTRY_TERMS_PATH = "/registry/terms";
+
+// Plain-English summary of each licence on the registry's open-licence
+// allowlist (seeded in app/api/registry/migrations/
+// 0010_open_licenses_and_terms_acceptance.py), keyed by SPDX id. Also sets the
+// order of the publish dialog's licence select. The first launch allows the
+// public-domain dedications only; add licences here when the allowlist grows.
+export const LICENSE_SUMMARIES: Record<string, string> = {
+  "CC0-1.0": "No conditions — public domain",
+  "PDDL-1.0": "No conditions — public domain (database licence)",
+};
+
+export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";

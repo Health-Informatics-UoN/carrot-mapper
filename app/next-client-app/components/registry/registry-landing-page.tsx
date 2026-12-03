@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RegistryHero } from "./registry-hero";
 import { RegistryLandingActions } from "./registry-landing-actions";
@@ -8,6 +9,7 @@ import { RegistrySearchBar } from "./registry-search-bar";
 import {
   DEFAULT_SEARCH_FIELD,
   LANDING_SEARCH_FIELDS,
+  REGISTRY_TERMS_PATH,
   SET_SEARCH_FIELDS,
 } from "@/constants/mapping-registry";
 import type { SearchField } from "@/types/mapping-registry";
@@ -54,6 +56,16 @@ export function RegistryLandingPage() {
         </form>
         <RegistryLandingActions />
       </div>
+      <p className="text-center text-xs text-muted-foreground">
+        Published mappings are openly licensed. See the{" "}
+        <Link
+          href={REGISTRY_TERMS_PATH}
+          className="underline hover:text-foreground"
+        >
+          Registry Terms
+        </Link>
+        .
+      </p>
     </div>
   );
 }

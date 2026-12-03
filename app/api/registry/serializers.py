@@ -3,6 +3,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from registry.models import (
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     License,
@@ -49,7 +50,9 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "the set's highest version (1.0.0 for the first publish)."
         ),
     )
-    license = serializers.PrimaryKeyRelatedField(queryset=License.objects.all())
+    license = serializers.PrimaryKeyRelatedField(
+        queryset=License.objects.filter(is_deprecated=False)
+    )
     description = serializers.CharField(required=False, allow_blank=True, default="")
     status = serializers.ChoiceField(
         choices=[Status.DRAFT, Status.PUBLISHED],
@@ -64,6 +67,28 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "always included when their profile has one."
         ),
     )
+    accept_terms = serializers.BooleanField(
+        help_text=(
+            "Must be true: the publisher accepts the Carrot Mapping Registry "
+            "Terms (/registry/terms). Recorded on the import job."
+        ),
+    )
+    terms_version = serializers.CharField()
+
+    def validate_accept_terms(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError(
+                "You must accept the Carrot Mapping Registry Terms "
+                "(/registry/terms) to publish."
+            )
+        return value
+
+    def validate_terms_version(self, value: str) -> str:
+        if value != REGISTRY_TERMS_VERSION:
+            raise serializers.ValidationError(
+                "The Registry Terms have changed. Reload the page and review them before publishing."
+            )
+        return value
 
 
 class MappingSetWithdrawSerializer(serializers.Serializer):

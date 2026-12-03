@@ -1,5 +1,5 @@
 """
-Carrot Mappings Registry (CMR)
+Carrot Mapping Registry (CMR)
 
 Phase 1 data models:
 
@@ -35,19 +35,22 @@ class Predicate(models.Model):
 
 class License(models.Model):
     """
-    License under which a mapping set is published.
+    License under which a mapping set is published, keyed by SPDX license ID.
 
-    Synced monthly from the SPDX License List by the Airflow `license_sync`
-    DAG, keyed by SPDX license ID; do not edit synced rows by hand.
+    A curated allowlist of open licences, seeded by migration
+    0010_open_licenses_and_terms_acceptance: for the first launch, the
+    public-domain dedications CC0-1.0 and PDDL-1.0 only. The registry hosts
+    open-licensed sets only: change the allowlist with a new migration, not by
+    hand.
     """
 
     id = models.CharField(max_length=255, primary_key=True)
     license_iri = models.URLField(max_length=500, unique=True)
     spdx_id = models.CharField(max_length=100, blank=True, default="")
     label = models.CharField(max_length=255)
-    # OSI-approved or FSF-libre, per SPDX.
+    # Conforms to the Open Definition.
     is_open = models.BooleanField(default=True)
-    # Deprecated by SPDX; kept because mapping sets may still reference it.
+    # No longer on the allowlist; kept because mapping sets may still reference it.
     is_deprecated = models.BooleanField(default=False)
     # Other IRIs for the license (e.g. the creativecommons.org URL), used to
     # match the license IRI given in an uploaded SSSOM file.
@@ -137,6 +140,13 @@ class ImportJobStatus(models.TextChoices):
     FAILED = "FAILED", "Failed"
 
 
+# Version of the Carrot Mapping Registry Terms a publisher accepts, recorded
+# on each publish's ImportJob. Keep in sync with REGISTRY_TERMS_VERSION in
+# next-client-app/constants/mapping-registry.ts, which shows these terms at
+# /registry/terms; bump both whenever the terms change.
+REGISTRY_TERMS_VERSION = "2026-12-interim"
+
+
 class ImportJob(models.Model):
     """Tracks one publish/import attempt into the registry."""
 
@@ -166,6 +176,12 @@ class ImportJob(models.Model):
     # Written by the registry_import DAG on success, e.g.
     # {"rows": 1200, "terms_created": 340, "warnings": 2}.
     stats = models.JSONField(default=dict, blank=True)
+    # The Registry Terms the submitter accepted (REGISTRY_TERMS_VERSION) and
+    # when. Blank for jobs that didn't go through a terms check.
+    terms_version = models.CharField(
+        max_length=32, blank=True, default="", db_default=""
+    )
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-started_at"]
