@@ -95,3 +95,9 @@ export const STATIC_DIALOG_STYLE = {
   "--tw-exit-translate-x": "0px",
   "--tw-exit-translate-y": "0px",
 } as CSSProperties;
+
+// Version of the Registry Terms shown at /registry/terms. Keep in sync with
+// REGISTRY_TERMS_VERSION in app/api/registry/models.py, which records the
+// version each publisher accepted; bump both whenever the terms change.
+export const REGISTRY_TERMS_VERSION = "2026-12-interim";
+export const REGISTRY_TERMS_PATH = "/registry/terms";
