@@ -77,8 +77,8 @@ export function RegistryVersionField({
         </span>
 
         <Tooltips
-          content="Versions follow Semantic Versioning (MAJOR.MINOR.PATCH). 
-          Each new version is higher than every existing version of this mapping set, including withdrawn ones."
+          content="Versions follow Semantic Versioning."
+          link="https://semver.org/"
           side="top"
         />
       </div>
