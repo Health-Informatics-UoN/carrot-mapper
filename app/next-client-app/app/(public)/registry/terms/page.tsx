@@ -167,7 +167,10 @@ export default function RegistryTermsPage() {
         {/* TODO: replace with the confirmed takedown contact. */}
         <p>
           Contact:{" "}
-          <span className="font-medium text-foreground">to be confirmed</span>.
+          <span className="font-medium text-foreground">
+            Thien.Nguyen1@nottingham.ac.uk
+          </span>
+          .
         </p>
       </Section>
 
