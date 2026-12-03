@@ -5,6 +5,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { REGISTRY_TERMS_VERSION } from "@/constants/mapping-registry";
+import { registryContactEmail } from "@/constants";
 
 export const metadata: Metadata = {
   title: "Registry Terms | Carrot Mapping Registry",
@@ -167,9 +168,11 @@ export default function RegistryTermsPage() {
         {/* TODO: replace with the confirmed takedown contact. */}
         <p>
           Contact:{" "}
-          <span className="font-medium text-foreground">
-            Thien.Nguyen1@nottingham.ac.uk
-          </span>
+          <a href={`mailto:${registryContactEmail}`} className="underline">
+            <span className="font-medium text-foreground">
+              {registryContactEmail ?? "thien.nguyen1@nottingham.ac.uk"}
+            </span>
+          </a>
           .
         </p>
       </Section>
