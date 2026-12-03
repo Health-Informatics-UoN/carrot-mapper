@@ -49,7 +49,7 @@ export function PublishToRegistryDialog({
           className={cn(
             "text-foreground",
             !!publishingJob &&
-              "cursor-not-allowed text-orange-600 border-orange-600",
+              "cursor-not-allowed text-orange-700 border-orange-700",
           )}
           disabled={!!publishingJob}
           aria-busy={!!publishingJob}
