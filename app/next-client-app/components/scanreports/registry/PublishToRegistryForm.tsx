@@ -377,7 +377,7 @@ export function PublishToRegistryForm({
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
               <CloudUpload className="size-4" />
-              {isSubmitting ? "Publishing..." : "Publish publicly"}
+              {isSubmitting ? "Publishing..." : "Publish"}
             </Button>
           </DialogFooter>
         </form>
