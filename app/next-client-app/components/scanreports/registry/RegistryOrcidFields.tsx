@@ -34,7 +34,7 @@ export function RegistryOrcidFields({
           checked={includeAuthorOrcidIds}
           onCheckedChange={(checked) => onIncludeChange(checked === true)}
         />
-        <Label htmlFor="include-orcids">Include ORCID(s)</Label>
+        <Label htmlFor="include-orcids">Include Author ORCID(s)</Label>
         <Tooltips
           content="Include author and co-author ORCID identifiers from their profiles in the SSSOM metadata."
           side="right"
