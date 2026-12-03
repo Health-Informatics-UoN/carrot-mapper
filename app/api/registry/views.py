@@ -512,14 +512,8 @@ class MappingJustificationListView(PublicReadMixin, ListAPIView):
     queryset = MappingJustification.objects.order_by("justification_id")
 
 
-class LicenseListView(ListAPIView):
-    """
-    List all registry licences for authenticated
-    users.
-
-    Note: Consider using Pagination for large
-    sets of licences in the future.
-    """
+class LicenseListView(PublicReadMixin, ListAPIView):
+    """Licences a mapping set can be published under (unpaginated)."""
 
     queryset = License.objects.filter(is_deprecated=False).order_by("label", "id")
     serializer_class = LicenseSerializer

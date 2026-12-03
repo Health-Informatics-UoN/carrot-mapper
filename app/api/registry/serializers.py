@@ -37,7 +37,9 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "the set's highest version (1.0.0 for the first publish)."
         ),
     )
-    license = serializers.PrimaryKeyRelatedField(queryset=License.objects.all())
+    license = serializers.PrimaryKeyRelatedField(
+        queryset=License.objects.filter(is_deprecated=False)
+    )
     description = serializers.CharField(required=False, allow_blank=True, default="")
     status = serializers.ChoiceField(
         choices=[Status.DRAFT, Status.PUBLISHED],

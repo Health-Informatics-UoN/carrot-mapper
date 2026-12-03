@@ -1,7 +1,9 @@
+import importlib
 from unittest.mock import patch
 
 from activity_log.models import ActivityLog, Verb
 from data.models import Concept
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
@@ -36,49 +38,44 @@ from test.registry_test_helper import series_id_for
 TRIGGER = "registry.services.worker_service.trigger_registry_import"
 
 
+OPEN_LICENSE_IDS = {
+    "CC0-1.0",
+    "PDDL-1.0",
+    "CC-BY-4.0",
+    "ODC-By-1.0",
+    "CC-BY-SA-4.0",
+    "ODbL-1.0",
+}
+
+seed_migration = importlib.import_module("registry.migrations.0010_seed_open_licenses")
+
+
+def reseed():
+    seed_migration.seed_open_licenses(django_apps, None)
+
+
 class TestRegistryLicenses(TestCase):
     def setUp(self):
         self.client = APIClient()
-        self.client.force_authenticate(
-            get_user_model().objects.create(username="license_user")
-        )
         self.url = "/api/v2/registry/licenses/"
 
-    def test_lists_license_metadata(self):
-        License.objects.create(
-            id="CC-BY-4.0",
-            license_iri="https://spdx.org/licenses/CC-BY-4.0",
-            spdx_id="CC-BY-4.0",
-            label="Creative Commons Attribution 4.0",
-            is_open=True,
-            is_deprecated=False,
-        )
-
+    def test_lists_seeded_allowlist(self):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual({lic["id"] for lic in response.data}, OPEN_LICENSE_IDS)
         self.assertIn(
             {
                 "id": "CC-BY-4.0",
                 "license_iri": "https://spdx.org/licenses/CC-BY-4.0",
-                "label": "Creative Commons Attribution 4.0",
+                "label": "Creative Commons Attribution 4.0 International",
                 "is_open": True,
                 "is_deprecated": False,
             },
             response.data,
         )
 
-    def test_returns_all_licenses(self):
-        License.objects.bulk_create(
-            [
-                License(
-                    id=f"license-{number}",
-                    license_iri=f"https://example.com/licenses/{number}",
-                    label=f"License {number:03}",
-                )
-                for number in range(120)
-            ]
-        )
+    def test_hides_deprecated_licenses(self):
         License.objects.create(
             id="deprecated-license",
             license_iri="https://example.com/licenses/deprecated",
@@ -88,14 +85,87 @@ class TestRegistryLicenses(TestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 120)
-        self.assertTrue(all(not license["is_deprecated"] for license in response.data))
+        self.assertEqual({lic["id"] for lic in response.data}, OPEN_LICENSE_IDS)
 
-    def test_requires_authentication_and_is_read_only(self):
+    def test_public_and_read_only(self):
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.client.force_authenticate(
+            get_user_model().objects.create(username="license_user")
+        )
         self.assertEqual(self.client.post(self.url, {}, format="json").status_code, 405)
-        self.client.force_authenticate(user=None)
-        self.assertIn(self.client.get(self.url).status_code, (401, 403))
+
+
+class TestSeedOpenLicensesMigration(TestCase):
+    def test_seeds_exactly_the_allowlist(self):
+        self.assertEqual(
+            set(License.objects.values_list("id", flat=True)), OPEN_LICENSE_IDS
+        )
+        for lic in License.objects.all():
+            self.assertTrue(lic.is_open)
+            self.assertFalse(lic.is_deprecated)
+            self.assertEqual(lic.spdx_id, lic.id)
+            self.assertEqual(lic.license_iri, f"https://spdx.org/licenses/{lic.id}")
+            self.assertTrue(lic.see_also)
+
+    def test_is_idempotent(self):
+        before = list(License.objects.order_by("id").values())
+        reseed()
+        self.assertEqual(list(License.objects.order_by("id").values()), before)
+
+    def test_restores_edited_allowlisted_rows(self):
+        License.objects.filter(id="CC-BY-4.0").update(
+            license_iri="https://creativecommons.org/licenses/by/4.0/",
+            is_deprecated=True,
+            see_also=[],
+        )
+        reseed()
+        lic = License.objects.get(id="CC-BY-4.0")
+        self.assertEqual(lic.license_iri, "https://spdx.org/licenses/CC-BY-4.0")
+        self.assertFalse(lic.is_deprecated)
+        self.assertIn("https://creativecommons.org/licenses/by/4.0/", lic.see_also)
+
+    def test_deletes_unused_and_deprecates_referenced_other_licenses(self):
+        License.objects.create(
+            id="MIT", license_iri="https://spdx.org/licenses/MIT", label="MIT"
+        )
+        apache = License.objects.create(
+            id="Apache-2.0",
+            license_iri="https://spdx.org/licenses/Apache-2.0",
+            label="Apache License 2.0",
+        )
+        set_uri = "https://x/apache"
+        series = MappingSetSeries.objects.create(
+            id=series_id_for(set_uri), set_uri=set_uri
+        )
+        MappingSet.objects.create(
+            series=series,
+            set_version="1.0.0",
+            title="Apache set",
+            origin_id=Origin.SSSOM_UPLOAD,
+            status_id=Status.PUBLISHED,
+            license=apache,
+            object_source="OMOP",
+        )
+        # a set without a licence must not stop unused licences being deleted
+        MappingSet.objects.create(
+            series=series,
+            set_version="0.1.0",
+            title="Unlicensed set",
+            origin_id=Origin.SSSOM_UPLOAD,
+            status_id=Status.DRAFT,
+            object_source="OMOP",
+        )
+
+        reseed()
+
+        self.assertFalse(License.objects.filter(id="MIT").exists())
+        self.assertTrue(License.objects.get(id="Apache-2.0").is_deprecated)
+        self.assertEqual(
+            set(
+                License.objects.filter(is_deprecated=False).values_list("id", flat=True)
+            ),
+            OPEN_LICENSE_IDS,
+        )
 
 
 class TestScanReportRegistryPublish(TestCase):
@@ -266,6 +336,24 @@ class TestScanReportRegistryPublish(TestCase):
 
         response = self.client.post(
             self.url, {**self.body, "license": "NOT-A-LICENSE"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("license", response.data)
+        mock_trigger.assert_not_called()
+
+    @patch(TRIGGER)
+    def test_rejected_with_deprecated_license(self, mock_trigger):
+        self._add_rule()
+        License.objects.create(
+            id="MIT",
+            license_iri="https://spdx.org/licenses/MIT",
+            label="MIT License",
+            is_deprecated=True,
+        )
+
+        response = self.client.post(
+            self.url, {**self.body, "license": "MIT"}, format="json"
         )
 
         self.assertEqual(response.status_code, 400)

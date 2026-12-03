@@ -35,19 +35,20 @@ class Predicate(models.Model):
 
 class License(models.Model):
     """
-    License under which a mapping set is published.
+    License under which a mapping set is published, keyed by SPDX license ID.
 
-    Synced monthly from the SPDX License List by the Airflow `license_sync`
-    DAG, keyed by SPDX license ID; do not edit synced rows by hand.
+    A curated allowlist of Open Definition "recommended conformant" licences,
+    seeded by migration 0010_seed_open_licenses. The registry hosts open-licensed
+    sets only: change the allowlist with a new migration, not by hand.
     """
 
     id = models.CharField(max_length=255, primary_key=True)
     license_iri = models.URLField(max_length=500, unique=True)
     spdx_id = models.CharField(max_length=100, blank=True, default="")
     label = models.CharField(max_length=255)
-    # OSI-approved or FSF-libre, per SPDX.
+    # Conforms to the Open Definition.
     is_open = models.BooleanField(default=True)
-    # Deprecated by SPDX; kept because mapping sets may still reference it.
+    # No longer on the allowlist; kept because mapping sets may still reference it.
     is_deprecated = models.BooleanField(default=False)
     # Other IRIs for the license (e.g. the creativecommons.org URL), used to
     # match the license IRI given in an uploaded SSSOM file.
