@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { REGISTRY_TERMS_VERSION } from "@/constants/mapping-registry";
 
 export const metadata: Metadata = {
-  title: "Registry Terms | Carrot Mappings Registry",
+  title: "Registry Terms | Carrot Mapping Registry",
   description:
-    "Interim terms for publishing and reusing mappings in the Carrot Mappings Registry.",
+    "Interim terms for publishing and reusing mappings in the Carrot Mapping Registry.",
 };
 
 const OPEN_LICENSES = [
@@ -55,11 +55,11 @@ export default function RegistryTermsPage() {
 
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">
-          Carrot Mappings Registry Terms
+          Carrot Mapping Registry Terms
         </h1>
         <p className="text-sm text-muted-foreground">
           These terms apply when you publish mappings to, or reuse mappings
-          from, the Carrot Mappings Registry (&ldquo;the Registry&rdquo;),
+          from, the Carrot Mapping Registry (&ldquo;the Registry&rdquo;),
           operated by the University of Nottingham (&ldquo;UoN&rdquo;).
         </p>
       </header>
