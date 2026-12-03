@@ -17,7 +17,7 @@ from libs.utils import connect_to_storage, create_task
 from airflow import DAG
 
 """
-This DAG imports an SSSOM file into the Carrot Mappings Registry. Every publish
+This DAG imports an SSSOM file into the Carrot Mapping Registry. Every publish
 path ends as an SSSOM file in storage plus an ImportJob, so this one DAG parses,
 validates and loads them all.
 

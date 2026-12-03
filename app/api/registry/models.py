@@ -1,5 +1,5 @@
 """
-Carrot Mappings Registry (CMR)
+Carrot Mapping Registry (CMR)
 
 Phase 1 data models:
 
@@ -38,8 +38,9 @@ class License(models.Model):
     License under which a mapping set is published, keyed by SPDX license ID.
 
     A curated allowlist of Open Definition "recommended conformant" licences,
-    seeded by migration 0010_seed_open_licenses. The registry hosts open-licensed
-    sets only: change the allowlist with a new migration, not by hand.
+    seeded by migration 0010_open_licenses_and_terms_acceptance. The registry
+    hosts open-licensed sets only: change the allowlist with a new migration,
+    not by hand.
     """
 
     id = models.CharField(max_length=255, primary_key=True)
@@ -138,7 +139,7 @@ class ImportJobStatus(models.TextChoices):
     FAILED = "FAILED", "Failed"
 
 
-# Version of the Carrot Mappings Registry Terms a publisher accepts, recorded
+# Version of the Carrot Mapping Registry Terms a publisher accepts, recorded
 # on each publish's ImportJob. Keep in sync with REGISTRY_TERMS_VERSION in
 # next-client-app/constants/mapping-registry.ts, which shows these terms at
 # /registry/terms; bump both whenever the terms change.

@@ -82,7 +82,7 @@ storage_service = StorageService()
 
 class ScanReportRegistryPublishView(ScanReportPermissionMixin, GenericAPIView):
     """
-    Publish a scan report's mappings to the Carrot Mappings Registry.
+    Publish a scan report's mappings to the Carrot Mapping Registry.
 
     GET returns the set's latest version, the version each release type
     would publish, and the scan report's latest publish job. POST (edit or

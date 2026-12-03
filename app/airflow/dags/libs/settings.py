@@ -22,7 +22,7 @@ EXECUTE_VALUES_PAGE_SIZE = int(os.getenv("EXECUTE_VALUES_PAGE_SIZE", 1000000))
 
 AIRFLOW_VAR_JSON_VERSION = os.getenv("AIRFLOW_VAR_JSON_VERSION", "v1")
 
-# Carrot Mappings Registry (registry_import DAG)
+# Carrot Mapping Registry (registry_import DAG)
 # Storage container/bucket holding every registry SSSOM file (ImportJob.file_key
 # and MappingSet.file_key are blob names inside it).
 REGISTRY_SSSOM_CONTAINER = os.getenv("REGISTRY_SSSOM_CONTAINER", "registry-sssom")
