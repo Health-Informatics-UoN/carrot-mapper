@@ -115,4 +115,4 @@ export const LICENSE_SUMMARIES: Record<string, string> = {
   "ODbL-1.0": "Credit + share adapted databases under the same licence",
 };
 
-export const DEFAULT_PUBLISH_LICENSE = "CC-BY-4.0";
+export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";
