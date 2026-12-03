@@ -32,6 +32,7 @@ export interface RegistryPublishJob {
 }
 
 export interface RegistryPublishVersions {
+  series_id: string | null;
   latest_version: string | null;
   next_versions: Record<ReleaseType, string>;
   // The in-flight publish, else the one that finished last.
