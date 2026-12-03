@@ -14,6 +14,7 @@ export interface PublishToRegistryPayload {
   license: string;
   // Must be true: the publisher accepts the Registry Terms.
   accept_terms: boolean;
+  terms_version: string;
 }
 
 export interface RegistryPublishJob {

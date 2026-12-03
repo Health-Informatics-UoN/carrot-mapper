@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from registry.models import (
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     License,
@@ -69,12 +70,20 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "Terms (/registry/terms). Recorded on the import job."
         ),
     )
+    terms_version = serializers.CharField()
 
     def validate_accept_terms(self, value: bool) -> bool:
         if value is not True:
             raise serializers.ValidationError(
                 "You must accept the Carrot Mapping Registry Terms "
                 "(/registry/terms) to publish."
+            )
+        return value
+
+    def validate_terms_version(self, value: str) -> str:
+        if value != REGISTRY_TERMS_VERSION:
+            raise serializers.ValidationError(
+                "The Registry Terms have changed. Reload the page and review them before publishing."
             )
         return value
 
