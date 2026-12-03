@@ -1,9 +1,23 @@
-import { Globe } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Globe, Lock, Repeat, ShieldAlert } from "lucide-react";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
 interface Props {
   /** The version this publish creates, once it's known. */
   version: string | null;
+}
+
+interface Consequence {
+  id: string;
+  icon: LucideIcon;
+  title: string;
+  body: ReactNode;
 }
 
 /**
@@ -13,37 +27,81 @@ interface Props {
 export function PublishConsequences({ version }: Props) {
   const versionName = version ? `Version ${version}` : "This version";
 
+  const consequences: Consequence[] = [
+    {
+      id: "public",
+      icon: Globe,
+      title: "Public and permanent",
+      body: (
+        <>
+          {versionName} becomes visible to anyone, without login, on the Carrot
+          Mapping Registry. Anyone can search it and download it in SSSOM
+          format.
+        </>
+      ),
+    },
+    {
+      id: "immutable",
+      icon: Lock,
+      title: "Immutable",
+      body: (
+        <>
+          A published version and its licence can&apos;t be edited or made
+          private. To change something, publish a new version. Copies that have
+          already been downloaded stay under this licence.
+        </>
+      ),
+    },
+    {
+      id: "reuse",
+      icon: Repeat,
+      title: "Reuse",
+      body: (
+        <>
+          Others may reuse and adapt your mappings under the licence you choose.
+          The licence sets their obligations (e.g. attribution). The Registry
+          does not enforce licences.
+        </>
+      ),
+    },
+    {
+      id: "warranty",
+      icon: ShieldAlert,
+      title: "No warranty",
+      body: (
+        <>
+          The Registry hosts the mappings as provided. It does not validate them
+          and accepts no liability for their accuracy or how they are used.
+        </>
+      ),
+    },
+  ];
+
   return (
-    <Alert>
-      <Globe />
-      <AlertTitle>What publishing means</AlertTitle>
-      <AlertDescription>
-        <ul className="mt-1 list-disc space-y-1.5 pl-4">
-          <li>
-            <strong className="text-foreground">Public and permanent:</strong>{" "}
-            {versionName} becomes visible to anyone, without login, on the
-            Carrot Mapping Registry. Anyone can search it and download it in
-            SSSOM format.
-          </li>
-          <li>
-            <strong className="text-foreground">Immutable:</strong> A published
-            version and its licence can&apos;t be edited or made private. To
-            change something, publish a new version. Copies that have already
-            been downloaded stay under this licence.
-          </li>
-          <li>
-            <strong className="text-foreground">Reuse:</strong> Others may reuse
-            and adapt your mappings under the licence you choose. The licence
-            sets their obligations (e.g. attribution). The Registry does not
-            enforce licences.
-          </li>
-          <li>
-            <strong className="text-foreground">No warranty:</strong> The
-            Registry hosts the mappings as provided. It does not validate them
-            and accepts no liability for their accuracy or how they are used.
-          </li>
-        </ul>
-      </AlertDescription>
-    </Alert>
+    <div className="rounded-lg border">
+      <div className="border-b px-4 py-3">
+        <h4 className="text-sm font-medium">What publishing means</h4>
+        <p className="text-muted-foreground text-xs">
+          Please review before accepting the Registry Terms.
+        </p>
+      </div>
+      <Accordion type="multiple" className="px-4">
+        {consequences.map(({ id, icon: Icon, title, body }) => (
+          <AccordionItem key={id} value={id}>
+            <AccordionTrigger className="items-center py-3 hover:no-underline">
+              <span className="flex items-center gap-2.5">
+                <span className="bg-muted flex size-7 shrink-0 items-center justify-center rounded-md">
+                  <Icon className="text-muted-foreground size-4" />
+                </span>
+                {title}
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="text-muted-foreground pl-[2.375rem] pb-3">
+              {body}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </div>
   );
 }
