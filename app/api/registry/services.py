@@ -176,9 +176,8 @@ def submit_direct_publish(
             else None
         )
         if first is not None:
-            title = title or first["title"]
-            description = description or first["description"]
-        if not title:
+            title, description = first["title"], first["description"]
+        elif not title:
             raise ValidationError(
                 {"title": ["A title is required for the first publish."]}
             )
