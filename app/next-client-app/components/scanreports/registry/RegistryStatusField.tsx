@@ -3,6 +3,7 @@
 import { useId } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import type { PublishStatus } from "@/api/registry";
+import { Tooltips } from "@/components/core/Tooltips";
 import { cn } from "@/lib/utils";
 
 /* ---- Interfaces & Constants ---- */
@@ -42,9 +43,17 @@ export function RegistryStatusField({ status, onChange }: Props) {
 
   return (
     <div className="min-w-0 space-y-2">
-      <span id={labelId} className="text-sm font-medium">
-        Status once imported
-      </span>
+      {/* Field label and information tooltip. */}
+      <div className="flex items-center gap-1">
+        <span id={labelId} className="text-sm font-medium">
+          Status once imported
+        </span>
+
+        <Tooltips
+          content="A draft can be reviewed and published later from its page in the Registry."
+          side="top"
+        />
+      </div>
 
       <RadioGroup.Root
         value={status}
