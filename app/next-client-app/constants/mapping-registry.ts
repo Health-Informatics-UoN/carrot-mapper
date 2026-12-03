@@ -101,3 +101,18 @@ export const STATIC_DIALOG_STYLE = {
 // version each publisher accepted; bump both whenever the terms change.
 export const REGISTRY_TERMS_VERSION = "2026-12-interim";
 export const REGISTRY_TERMS_PATH = "/registry/terms";
+
+// Plain-English summary of each licence on the registry's open-licence
+// allowlist (seeded in app/api/registry/migrations/
+// 0010_open_licenses_and_terms_acceptance.py), keyed by SPDX id. Also sets the
+// order of the publish dialog's licence picker: fewest conditions first.
+export const LICENSE_SUMMARIES: Record<string, string> = {
+  "CC0-1.0": "No conditions — public domain",
+  "PDDL-1.0": "No conditions — public domain (database licence)",
+  "CC-BY-4.0": "Reusers must credit you",
+  "ODC-By-1.0": "Reusers must credit you (database licence)",
+  "CC-BY-SA-4.0": "Credit + share adaptations under the same licence",
+  "ODbL-1.0": "Credit + share adapted databases under the same licence",
+};
+
+export const DEFAULT_PUBLISH_LICENSE = "CC-BY-4.0";

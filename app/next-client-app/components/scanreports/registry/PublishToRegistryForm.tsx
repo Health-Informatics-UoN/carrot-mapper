@@ -15,11 +15,17 @@ import {
 } from "@/api/registry";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DEFAULT_PUBLISH_LICENSE,
+  REGISTRY_TERMS_PATH,
+} from "@/constants/mapping-registry";
+import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
 import { RegistryVersionField } from "./RegistryVersionField";
@@ -40,6 +46,7 @@ interface FormValues {
   releaseType: ReleaseType | "";
   includeAuthorOrcidIds: boolean;
   license: string;
+  acceptTerms: boolean;
 }
 
 // Yup schema for validating required fields and input length.
@@ -54,7 +61,22 @@ const buildValidationSchema = (requireReleaseType: boolean) =>
       ? Yup.string().required("Choose the kind of release.")
       : Yup.string(),
     license: Yup.string().required("License is required."),
+    acceptTerms: Yup.boolean().oneOf(
+      [true],
+      "You must accept the Registry Terms to publish.",
+    ),
   });
+
+// The version this publish creates: 1.0.0 for the first publish, else the
+// next version of the chosen release type (null until one is chosen).
+const publishVersion = (
+  versions: RegistryPublishVersions | null,
+  releaseType: ReleaseType | "",
+): string | null => {
+  if (!versions) return null;
+  if (versions.latest_version === null) return versions.next_versions.major;
+  return releaseType ? versions.next_versions[releaseType] : null;
+};
 
 /**
  * Form for publishing a Scan Report's mapping set to the Registry.
@@ -106,6 +128,7 @@ export function PublishToRegistryForm({
       release_type: values.releaseType || "major",
       include_author_orcid_ids: values.includeAuthorOrcidIds,
       license: values.license,
+      accept_terms: values.acceptTerms,
     };
 
     try {
@@ -140,7 +163,8 @@ export function PublishToRegistryForm({
         description: "",
         releaseType: "",
         includeAuthorOrcidIds: false,
-        license: "",
+        license: DEFAULT_PUBLISH_LICENSE,
+        acceptTerms: false,
       }}
       validationSchema={buildValidationSchema(!isFirstPublish)}
       onSubmit={handleSubmit}
@@ -263,6 +287,62 @@ export function PublishToRegistryForm({
             />
           </section>
 
+          {/* What publishing means, then the publisher accepts the terms. */}
+          <section className="space-y-4">
+            <PublishConsequences
+              version={publishVersion(versions, values.releaseType)}
+            />
+
+            <div className="space-y-2">
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="registry-accept-terms"
+                  name="acceptTerms"
+                  checked={values.acceptTerms}
+                  onCheckedChange={(checked) =>
+                    setFieldValue("acceptTerms", checked === true)
+                  }
+                  aria-required="true"
+                  aria-invalid={!!(touched.acceptTerms && errors.acceptTerms)}
+                  aria-describedby={
+                    touched.acceptTerms && errors.acceptTerms
+                      ? "registry-accept-terms-error"
+                      : undefined
+                  }
+                  className="mt-0.5"
+                />
+                <Label
+                  htmlFor="registry-accept-terms"
+                  className="block text-sm leading-snug font-normal"
+                >
+                  I confirm I have the right to share these mappings under the
+                  selected licence, including any content from licensed
+                  vocabularies (e.g. CPT4, SNOMED CT), and I agree to the{" "}
+                  {/* New tab, so the form isn't lost. */}
+                  <a
+                    href={REGISTRY_TERMS_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium underline"
+                  >
+                    Registry Terms ↗
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                  . <RequiredIndicator />
+                </Label>
+              </div>
+              {touched.acceptTerms && errors.acceptTerms && (
+                <p
+                  id="registry-accept-terms-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {errors.acceptTerms}
+                </p>
+              )}
+            </div>
+          </section>
+
           {/* Cancel and publication actions. */}
           <DialogFooter className="gap-2 border-t border-border pt-5">
             <Button
@@ -277,7 +357,7 @@ export function PublishToRegistryForm({
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
               <CloudUpload className="size-4" />
-              {isSubmitting ? "Publishing..." : "Publish"}
+              {isSubmitting ? "Publishing..." : "Publish publicly"}
             </Button>
           </DialogFooter>
         </form>

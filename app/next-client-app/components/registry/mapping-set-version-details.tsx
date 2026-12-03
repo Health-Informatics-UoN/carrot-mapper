@@ -7,6 +7,7 @@ import { mappingSetHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
+import { LicenseLink } from "./license-link";
 import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
 
 export function MappingSetVersionDetails({
@@ -67,7 +68,10 @@ export function MappingSetVersionDetails({
               <Badge variant="outline">{mappingSet.status}</Badge>
             )}
           </div>
-          <Detail label="License" value={orDash(mappingSet.license)} />
+          <Detail
+            label="License"
+            value={<LicenseLink license={mappingSet.license} />}
+          />
           <Detail
             label="Published on"
             value={formatDate(mappingSet.published_at)}
