@@ -457,7 +457,7 @@ class TestScanReportRegistryPublish(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("title", response.data)
         mock_trigger.assert_not_called()
-    
+
     @patch(TRIGGER, return_value="run")
     def test_new_versions_ignore_a_given_title(self, mock_trigger):
         self._add_rule()
@@ -473,6 +473,7 @@ class TestScanReportRegistryPublish(TestCase):
         overrides = mock_trigger.call_args.args[0]["overrides"]
         self.assertEqual(overrides["title"], "First title")
         self.assertEqual(overrides["description"], "First one")
+
     @patch(TRIGGER)
     def test_conflict_when_set_uri_belongs_to_another_publisher(self, mock_trigger):
         self._add_rule()
