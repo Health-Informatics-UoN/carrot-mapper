@@ -1,15 +1,12 @@
 # Claude reviews PRs using the shared workflow from health-informatics-uon/workflows.
-# Runs on open, new commits and ready-for-review; adding the `claude-review` label
-# requests a review on demand (including on drafts).
+# Runs only when the `claude-review` label is added to an open PR (including drafts).
+# The label is removed after the review, so add it again to request another.
 name: "Claude PR review"
 
 on:
   pull_request:
     types:
-      - opened
-      - synchronize
-      - ready_for_review
-      # Adding the claude-review label requests a review.
+      # Only adding the claude-review label requests a review.
       - labeled
 
 permissions: {}
