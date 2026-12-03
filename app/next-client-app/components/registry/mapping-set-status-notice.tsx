@@ -1,6 +1,6 @@
-import { format } from "date-fns";
 import { Ban, FilePen, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { formatDateTime } from "@/lib/registry/format";
 import type { MappingSetDetail } from "@/types/mapping-registry";
 
 /** Whether the version's import is still loading it into the registry. */
@@ -24,7 +24,7 @@ export function MappingSetStatusNotice({
         <AlertTitle>
           This version was withdrawn
           {mappingSet.withdrawn_at
-            ? ` on ${format(mappingSet.withdrawn_at, "d MMM yyyy HH:mm")}`
+            ? ` on ${formatDateTime(mappingSet.withdrawn_at)}`
             : ""}
         </AlertTitle>
         <AlertDescription>

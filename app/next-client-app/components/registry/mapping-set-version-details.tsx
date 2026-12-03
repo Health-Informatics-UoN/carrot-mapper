@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, Home } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate, orDash, termLabel } from "@/lib/registry/format";
+import { formatDateTime, orDash, termLabel } from "@/lib/registry/format";
 import { mappingSetHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
@@ -80,7 +80,7 @@ export function MappingSetVersionDetails({
           />
           <Detail
             label="Published on"
-            value={formatDate(mappingSet.published_at)}
+            value={formatDateTime(mappingSet.published_at)}
           />
           <Detail label="Mappings" value={String(mappingsTotal)} />
           <CurieMap curieMap={mappingSet.curie_map} />

@@ -4,7 +4,7 @@ import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHe
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
-import { formatDate, orDash } from "@/lib/registry/format";
+import { formatDateTime, orDash } from "@/lib/registry/format";
 import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
 import type { MappingSet } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
@@ -68,7 +68,7 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
     },
     {
       id: "published_at",
-      accessorFn: (set) => formatDate(set.published_at),
+      accessorFn: (set) => formatDateTime(set.published_at),
       header: sortableHeader("Published at", "published_at"),
     },
     {
