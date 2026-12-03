@@ -4,13 +4,13 @@ import { Folders } from "lucide-react";
 import { Boundary } from "@/components/core/boundary";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns/format";
 import { InfoItem } from "@/components/core/InfoItem";
 import Link from "next/link";
 import { getProject } from "@/api/projects";
 import { AvatarList } from "@/components/core/avatar-list";
 import { DescriptionPopover } from "@/components/core/DescriptionPopover";
 import { ReactNode } from "react";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export async function generateMetadata({
   params,
@@ -46,13 +46,10 @@ const items = [
 export default async function DatasetLayout({ params, children }: LayoutProps) {
   const resolvedParams = await params; // Await the promise to extract the actual value
   const project = await getProject(resolvedParams.id);
-  let createdDate = new Date();
 
   if (!project) {
     return <Forbidden />;
   }
-
-  createdDate = new Date(project.created_at);
 
   return (
     <div className="space-y-2">
@@ -73,7 +70,12 @@ export default async function DatasetLayout({ params, children }: LayoutProps) {
       <div className="flex flex-col md:flex-row md:items-center text-sm space-y-2 md:space-y-0 divide-y md:divide-y-0 md:divide-x">
         <InfoItem
           label="Created"
-          value={format(createdDate, "MMM dd, yyyy h:mm a")}
+          value={
+            <LocalDateTime
+              value={project.created_at}
+              pattern="MMM dd, yyyy h:mm a"
+            />
+          }
           className="py-1 md:py-0 md:pr-3"
         />
       </div>

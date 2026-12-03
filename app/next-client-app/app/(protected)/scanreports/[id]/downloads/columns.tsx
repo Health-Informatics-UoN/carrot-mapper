@@ -4,12 +4,12 @@ import { ColumnDef } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
-import { format } from "date-fns/format";
 import { saveAs } from "file-saver";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { downloadFile } from "@/api/files";
 import { toast } from "sonner";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export const columns: ColumnDef<FileDownload>[] = [
   {
@@ -22,10 +22,7 @@ export const columns: ColumnDef<FileDownload>[] = [
         sortName="created_at"
       />
     ),
-    cell: ({ row }) => {
-      const { created_at } = row.original;
-      return format(created_at, "d MMM yyyy HH:mm");
-    },
+    cell: ({ row }) => <LocalDateTime value={row.original.created_at} />,
     enableHiding: true,
     enableSorting: true,
   },

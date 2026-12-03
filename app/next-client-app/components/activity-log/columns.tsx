@@ -3,11 +3,11 @@
 import { ColumnDef } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns/format";
 import {
   ACTIVITY_LOG_VERB_LABELS,
   describeActivityLogDetail,
 } from "./ActivityLogUtils";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export const columns: ColumnDef<ActivityLog>[] = [
   {
@@ -16,7 +16,7 @@ export const columns: ColumnDef<ActivityLog>[] = [
     header: ({ column }) => (
       <DataTableColumnHeader column={column} title="Occurred" />
     ),
-    cell: ({ row }) => format(row.original.occurred_at, "d MMM yyyy HH:mm"),
+    cell: ({ row }) => <LocalDateTime value={row.original.occurred_at} />,
     enableHiding: true,
     enableSorting: false,
   },
