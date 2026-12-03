@@ -1,5 +1,8 @@
 """
-Seed the registry's licence allowlist: the Open Definition "recommended
+Interim licensing model (discussion #44).
+
+1. Record which Registry Terms a publisher accepted on each ImportJob.
+2. Seed the registry's licence allowlist: the Open Definition "recommended
 conformant" licences (https://opendefinition.org/licenses/).
 
 The registry hosts public, open-licensed mapping sets only, so this short
@@ -11,7 +14,7 @@ Licences not on the list are deleted, or deprecated when a mapping set still
 references them (the FK is PROTECT).
 """
 
-from django.db import migrations
+from django.db import migrations, models
 
 SPDX_LICENSE_IRI = "https://spdx.org/licenses/"
 
@@ -108,5 +111,15 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AddField(
+            model_name="importjob",
+            name="terms_version",
+            field=models.CharField(blank=True, default="", max_length=32),
+        ),
+        migrations.AddField(
+            model_name="importjob",
+            name="terms_accepted_at",
+            field=models.DateTimeField(blank=True, null=True),
+        ),
         migrations.RunPython(seed_open_licenses, migrations.RunPython.noop),
     ]
