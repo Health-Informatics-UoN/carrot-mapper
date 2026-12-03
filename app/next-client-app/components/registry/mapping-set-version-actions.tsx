@@ -229,9 +229,10 @@ function WithdrawVersionDialog({
             <DialogTitle>Withdraw version {mappingSet.set_version}</DialogTitle>
             <DialogDescription>
               {mappingSet.title} v{mappingSet.set_version} will no longer be
-              listed or searchable. It stays available by its link and for
-              download, with the reason you give below. This can&apos;t be
-              undone.
+              listed or searchable. Everyone else will still see its details and
+              the reason you give below, but only its publisher, the mapping
+              set&apos;s owner and registry admins will be able to see its
+              mappings or download it. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
 

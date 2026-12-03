@@ -5,16 +5,27 @@ import {
   getMappingSetSeries,
   getMappingSetVersion,
   getRegistryMapping,
+  withdrawnVersionOf,
 } from "@/api/registry-read";
 import { MappingDetails } from "@/components/registry/mapping-details";
+import { WithdrawnMapping } from "@/components/registry/withdrawn-mapping";
 import {
   isOlderThanLatestPublished,
   latestPublishedId,
   termLabel,
 } from "@/lib/registry/format";
 
-// Shared by generateMetadata and the page within one request.
-const loadMapping = cache((id: string) => getRegistryMapping(id));
+// Shared by generateMetadata and the page within one request. A mapping in a
+// withdrawn version the viewer can't manage comes back as that version.
+const loadMapping = cache(async (id: string) => {
+  try {
+    return { mapping: await getRegistryMapping(id), withdrawn: null };
+  } catch (error) {
+    const withdrawn = withdrawnVersionOf(error);
+    if (withdrawn) return { mapping: null, withdrawn };
+    throw error;
+  }
+});
 
 export async function generateMetadata({
   params,
@@ -22,11 +33,13 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const mapping = await loadMapping(id);
+  const { mapping, withdrawn } = await loadMapping(id);
   return {
     title: mapping
       ? `${termLabel(mapping.subject)} — Carrot Mapping Registry`
-      : "Mapping — Carrot Mapping Registry",
+      : withdrawn
+        ? "Mapping no longer available — Carrot Mapping Registry"
+        : "Mapping — Carrot Mapping Registry",
   };
 }
 
@@ -39,7 +52,17 @@ export default async function RegistryMappingDetailPage({
 }) {
   const { id } = await params;
   const { fromMappingSet } = await searchParams;
-  const mapping = await loadMapping(id);
+  const { mapping, withdrawn } = await loadMapping(id);
+  if (withdrawn) {
+    return (
+      <WithdrawnMapping
+        mappingSet={await getMappingSetVersion(
+          withdrawn.series,
+          withdrawn.mapping_set,
+        )}
+      />
+    );
+  }
   if (!mapping) notFound();
   const { id: versionId, series: seriesId } = mapping.mapping_set;
 

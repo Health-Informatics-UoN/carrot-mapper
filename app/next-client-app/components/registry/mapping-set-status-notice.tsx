@@ -1,7 +1,12 @@
+import Link from "next/link";
 import { Ban, FilePen, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatDateTime } from "@/lib/registry/format";
-import type { MappingSetDetail } from "@/types/mapping-registry";
+import { mappingSetVersionHref } from "@/lib/registry/urls";
+import type {
+  MappingSetBrief,
+  MappingSetDetail,
+} from "@/types/mapping-registry";
 
 /** Whether the version's import is still loading it into the registry. */
 export const isImporting = (mappingSet: MappingSetDetail) =>
@@ -9,13 +14,17 @@ export const isImporting = (mappingSet: MappingSetDetail) =>
   mappingSet.import_job?.status === "RUNNING";
 
 /**
- * Explains a version that isn't published: why it was withdrawn, or that a
- * draft is only visible to the people who can manage it.
+ * Explains a version that isn't published: why it was withdrawn and what is
+ * still available, or that a draft is only visible to the people who can
+ * manage it.
  */
 export function MappingSetStatusNotice({
   mappingSet,
+  latestVersion,
 }: {
   mappingSet: MappingSetDetail;
+  /** The set's latest published version, when it isn't this one. */
+  latestVersion?: MappingSetBrief;
 }) {
   if (mappingSet.status === "WITHDRAWN") {
     return (
@@ -33,10 +42,30 @@ export function MappingSetStatusNotice({
               Reason: {mappingSet.withdrawal_reason}
             </p>
           )}
-          <p>
-            It is no longer listed or searchable, but stays available here and
-            for download.
-          </p>
+          {mappingSet.can_manage ? (
+            <p>
+              It is no longer listed or searchable. Only its publisher, the
+              mapping set&apos;s owner and registry admins can see its mappings
+              or download it.
+            </p>
+          ) : (
+            <p>Its mappings and SSSOM file are no longer available.</p>
+          )}
+          {latestVersion && (
+            <p>
+              The latest version of {latestVersion.title} is{" "}
+              <Link
+                className="font-medium underline underline-offset-4"
+                href={mappingSetVersionHref(
+                  latestVersion.series,
+                  latestVersion.id,
+                )}
+              >
+                v{latestVersion.set_version}
+              </Link>
+              .
+            </p>
+          )}
         </AlertDescription>
       </Alert>
     );

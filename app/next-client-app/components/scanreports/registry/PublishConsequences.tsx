@@ -46,9 +46,10 @@ export function PublishConsequences({ version }: Props) {
       title: "Immutable",
       body: (
         <>
-          A published version and its licence can&apos;t be edited or made
-          private. To change something, publish a new version. Copies that have
-          already been downloaded stay under this licence.
+          A published version and its licence can&apos;t be edited. To change
+          something, publish a new version. If you withdraw a version, the
+          Registry stops sharing its mappings, but copies that have already been
+          downloaded stay under this licence.
         </>
       ),
     },
