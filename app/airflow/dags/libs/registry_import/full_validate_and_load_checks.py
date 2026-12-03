@@ -718,13 +718,13 @@ def resolve_license(
         )
         return None, file_iri
     if file_license_id is None:
-        log.warning(
-            "unknown_license",
-            f"The file's license {file_iri!r} isn't a license the registry "
-            "knows, so the set isn't linked to one; the IRI is kept in "
-            "extra_metadata",
+        log.error(
+            "license_not_allowed",
+            f"The file's license {file_iri!r} is not one of the registry's open "
+            "licences (see /registry/terms)",
             column="license",
         )
+        return None, file_iri
     return file_license_id, file_iri
 
 
