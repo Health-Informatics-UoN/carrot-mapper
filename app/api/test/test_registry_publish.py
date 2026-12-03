@@ -244,6 +244,7 @@ class TestScanReportRegistryPublish(TestCase):
             "license": "CC-BY-4.0",
             "description": "Mappings from the test scan report.",
             "accept_terms": True,
+            "terms_version": REGISTRY_TERMS_VERSION,
         }
 
     def _add_rule(self, omop_field_name="gender_concept_id"):
@@ -352,6 +353,23 @@ class TestScanReportRegistryPublish(TestCase):
         self.assertFalse(ImportJob.objects.exists())
         mock_trigger.assert_not_called()
 
+    @patch(TRIGGER)
+    def test_rejected_with_missing_or_stale_terms_version(self, mock_trigger):
+        self._add_rule()
+        without_version = {
+            k: v for k, v in self.body.items() if k != "terms_version"
+        }
+
+        for body in (without_version, {**self.body, "terms_version": "2000-01-old"}):
+            with self.subTest(terms_version=body.get("terms_version")):
+                response = self.client.post(self.url, body, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("terms_version", response.data)
+
+        self.assertFalse(ImportJob.objects.exists())
+        mock_trigger.assert_not_called()
+
     @patch(TRIGGER, return_value="manual__run-1")
     def test_terms_acceptance_is_not_sent_to_the_dag(self, mock_trigger):
         self._add_rule()
@@ -359,8 +377,9 @@ class TestScanReportRegistryPublish(TestCase):
         self.client.post(self.url, self.body, format="json")
 
         conf = mock_trigger.call_args.args[0]
-        self.assertNotIn("accept_terms", conf)
-        self.assertNotIn("accept_terms", conf["overrides"])
+        for key in ("accept_terms", "terms_version"):
+            self.assertNotIn(key, conf)
+            self.assertNotIn(key, conf["overrides"])
 
     @patch(TRIGGER)
     def test_rejected_with_unknown_license(self, mock_trigger):
