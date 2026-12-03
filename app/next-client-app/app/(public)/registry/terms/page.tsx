@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Info } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { REGISTRY_TERMS_VERSION } from "@/constants/mapping-registry";
+import {
+  REGISTRY_TERMS_VERSION,
+  LICENSE_SUMMARIES,
+} from "@/constants/mapping-registry";
 import { registryContactEmail } from "@/constants";
-import { LICENSE_SUMMARIES } from "@/constants/mapping-registry";
 
 export const metadata: Metadata = {
   title: "Registry Terms | Carrot Mapping Registry",
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
 };
 
 const OPEN_LICENSES = Object.keys(LICENSE_SUMMARIES);
+const contactEmail = registryContactEmail || "thien.nguyen1@nottingham.ac.uk";
 
 function Section({
   id,
@@ -130,12 +133,11 @@ export default function RegistryTermsPage() {
         title="Responsibilities of reusers"
       >
         <p>
-          Mappings in the Registry are currently dedicated to the public
-          domain, so they can be reused for any purpose without conditions.
-          Crediting the publisher is appreciated but not required. If the
-          Registry later accepts licences with conditions, reusers must follow
-          the licence a version was published under; the Registry does not
-          enforce licences.
+          Mappings in the Registry are currently dedicated to the public domain,
+          so they can be reused for any purpose without conditions. Crediting
+          the publisher is appreciated but not required. If the Registry later
+          accepts licences with conditions, reusers must follow the licence a
+          version was published under; the Registry does not enforce licences.
         </p>
       </Section>
 
@@ -164,10 +166,8 @@ export default function RegistryTermsPage() {
         {/* TODO: replace with the confirmed takedown contact. */}
         <p>
           Contact:{" "}
-          <a href={`mailto:${registryContactEmail}`} className="underline">
-            <span className="font-medium text-foreground">
-              {registryContactEmail ?? "thien.nguyen1@nottingham.ac.uk"}
-            </span>
+          <a href={`mailto:${contactEmail}`} className="underline">
+            <span className="font-medium text-foreground">{contactEmail}</span>
           </a>
           .
         </p>
