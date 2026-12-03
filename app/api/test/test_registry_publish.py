@@ -42,10 +42,6 @@ TRIGGER = "registry.services.worker_service.trigger_registry_import"
 OPEN_LICENSE_IDS = {
     "CC0-1.0",
     "PDDL-1.0",
-    "CC-BY-4.0",
-    "ODC-By-1.0",
-    "CC-BY-SA-4.0",
-    "ODbL-1.0",
 }
 
 seed_migration = importlib.import_module(
@@ -69,9 +65,9 @@ class TestRegistryLicenses(TestCase):
         self.assertEqual({lic["id"] for lic in response.data}, OPEN_LICENSE_IDS)
         self.assertIn(
             {
-                "id": "CC-BY-4.0",
-                "license_iri": "https://spdx.org/licenses/CC-BY-4.0",
-                "label": "Creative Commons Attribution 4.0 International",
+                "id": "CC0-1.0",
+                "license_iri": "https://spdx.org/licenses/CC0-1.0",
+                "label": "Creative Commons Zero v1.0 Universal",
                 "is_open": True,
                 "is_deprecated": False,
             },
@@ -116,16 +112,18 @@ class TestSeedOpenLicensesMigration(TestCase):
         self.assertEqual(list(License.objects.order_by("id").values()), before)
 
     def test_restores_edited_allowlisted_rows(self):
-        License.objects.filter(id="CC-BY-4.0").update(
-            license_iri="https://creativecommons.org/licenses/by/4.0/",
+        License.objects.filter(id="CC0-1.0").update(
+            license_iri="https://creativecommons.org/publicdomain/zero/1.0/",
             is_deprecated=True,
             see_also=[],
         )
         reseed()
-        lic = License.objects.get(id="CC-BY-4.0")
-        self.assertEqual(lic.license_iri, "https://spdx.org/licenses/CC-BY-4.0")
+        lic = License.objects.get(id="CC0-1.0")
+        self.assertEqual(lic.license_iri, "https://spdx.org/licenses/CC0-1.0")
         self.assertFalse(lic.is_deprecated)
-        self.assertIn("https://creativecommons.org/licenses/by/4.0/", lic.see_also)
+        self.assertIn(
+            "https://creativecommons.org/publicdomain/zero/1.0/", lic.see_also
+        )
 
     def test_deletes_unused_and_deprecates_referenced_other_licenses(self):
         License.objects.create(
@@ -223,15 +221,6 @@ class TestScanReportRegistryPublish(TestCase):
             creation_type="M",
         )
 
-        License.objects.get_or_create(
-            id="CC-BY-4.0",
-            defaults={
-                "license_iri": "https://spdx.org/licenses/CC-BY-4.0.html",
-                "spdx_id": "CC-BY-4.0",
-                "label": "Creative Commons Attribution 4.0 International",
-            },
-        )
-
         self.client = APIClient()
         self.client.force_authenticate(self.author)
         self.url = (
@@ -241,7 +230,7 @@ class TestScanReportRegistryPublish(TestCase):
             "title": "Gender mappings",
             "include_author_orcid_ids": True,
             "release_type": "minor",
-            "license": "CC-BY-4.0",
+            "license": "CC0-1.0",
             "description": "Mappings from the test scan report.",
             "accept_terms": True,
             "terms_version": REGISTRY_TERMS_VERSION,
@@ -286,7 +275,7 @@ class TestScanReportRegistryPublish(TestCase):
                 "title": "Gender mappings",
                 "include_author_orcid_ids": True,
                 "description": "Mappings from the test scan report.",
-                "license": "CC-BY-4.0",
+                "license": "CC0-1.0",
                 "status": Status.PUBLISHED,
             },
         )
@@ -383,12 +372,15 @@ class TestScanReportRegistryPublish(TestCase):
     def test_rejected_with_unknown_license(self, mock_trigger):
         self._add_rule()
 
-        response = self.client.post(
-            self.url, {**self.body, "license": "NOT-A-LICENSE"}, format="json"
-        )
+        # CC-BY-4.0 is open, but not on the first launch's allowlist
+        for license_id in ("NOT-A-LICENSE", "CC-BY-4.0"):
+            with self.subTest(license=license_id):
+                response = self.client.post(
+                    self.url, {**self.body, "license": license_id}, format="json"
+                )
 
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("license", response.data)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("license", response.data)
         mock_trigger.assert_not_called()
 
     @patch(TRIGGER)

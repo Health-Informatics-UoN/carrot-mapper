@@ -58,9 +58,9 @@ export function PublishConsequences({ version }: Props) {
       title: "Reuse",
       body: (
         <>
-          Others may reuse and adapt your mappings under the licence you choose.
-          The licence sets their obligations (e.g. attribution). The Registry
-          does not enforce licences.
+          The licences on offer dedicate your mappings to the public domain:
+          anyone may reuse and adapt them for any purpose, without conditions
+          and without having to credit you.
         </>
       ),
     },

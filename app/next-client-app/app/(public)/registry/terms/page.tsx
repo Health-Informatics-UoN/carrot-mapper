@@ -94,8 +94,8 @@ export default function RegistryTermsPage() {
       >
         <p>
           Every published version is public and is available to anyone under the
-          open licence you selected when publishing. The Registry accepts only
-          these open licences:
+          open licence you selected when publishing. The Registry currently
+          accepts only these public-domain dedications:
         </p>
         <ul className="list-disc space-y-1 pl-5">
           {OPEN_LICENSES.map((license) => (
@@ -130,10 +130,12 @@ export default function RegistryTermsPage() {
         title="Responsibilities of reusers"
       >
         <p>
-          If you reuse mappings from the Registry, you must follow the licence
-          they were published under, including any attribution or share-alike
-          conditions. The Registry does not enforce licences; complying with
-          them is your responsibility.
+          Mappings in the Registry are currently dedicated to the public
+          domain, so they can be reused for any purpose without conditions.
+          Crediting the publisher is appreciated but not required. If the
+          Registry later accepts licences with conditions, reusers must follow
+          the licence a version was published under; the Registry does not
+          enforce licences.
         </p>
       </Section>
 

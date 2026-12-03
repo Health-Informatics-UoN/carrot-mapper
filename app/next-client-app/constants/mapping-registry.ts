@@ -57,7 +57,7 @@ export const SET_SEARCH_FIELDS: SearchFieldOption[] = [
     value: "license",
     label: "Set License",
     match: "exact",
-    examples: ["CC-BY-4.0", "CC0-1.0"],
+    examples: ["CC0-1.0", "PDDL-1.0"],
   },
 ];
 
@@ -105,14 +105,11 @@ export const REGISTRY_TERMS_PATH = "/registry/terms";
 // Plain-English summary of each licence on the registry's open-licence
 // allowlist (seeded in app/api/registry/migrations/
 // 0010_open_licenses_and_terms_acceptance.py), keyed by SPDX id. Also sets the
-// order of the publish dialog's licence picker: fewest conditions first.
+// order of the publish dialog's licence select. The first launch allows the
+// public-domain dedications only; add licences here when the allowlist grows.
 export const LICENSE_SUMMARIES: Record<string, string> = {
   "CC0-1.0": "No conditions — public domain",
   "PDDL-1.0": "No conditions — public domain (database licence)",
-  "CC-BY-4.0": "Reusers must credit you",
-  "ODC-By-1.0": "Reusers must credit you (database licence)",
-  "CC-BY-SA-4.0": "Credit + share adaptations under the same licence",
-  "ODbL-1.0": "Credit + share adapted databases under the same licence",
 };
 
 export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";

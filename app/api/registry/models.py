@@ -37,10 +37,11 @@ class License(models.Model):
     """
     License under which a mapping set is published, keyed by SPDX license ID.
 
-    A curated allowlist of Open Definition "recommended conformant" licences,
-    seeded by migration 0010_open_licenses_and_terms_acceptance. The registry
-    hosts open-licensed sets only: change the allowlist with a new migration,
-    not by hand.
+    A curated allowlist of open licences, seeded by migration
+    0010_open_licenses_and_terms_acceptance: for the first launch, the
+    public-domain dedications CC0-1.0 and PDDL-1.0 only. The registry hosts
+    open-licensed sets only: change the allowlist with a new migration, not by
+    hand.
     """
 
     id = models.CharField(max_length=255, primary_key=True)
@@ -177,7 +178,9 @@ class ImportJob(models.Model):
     stats = models.JSONField(default=dict, blank=True)
     # The Registry Terms the submitter accepted (REGISTRY_TERMS_VERSION) and
     # when. Blank for jobs that didn't go through a terms check.
-    terms_version = models.CharField(max_length=32, blank=True, default="")
+    terms_version = models.CharField(
+        max_length=32, blank=True, default="", db_default=""
+    )
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

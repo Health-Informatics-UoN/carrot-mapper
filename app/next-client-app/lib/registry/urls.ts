@@ -4,6 +4,6 @@ export const mappingSetHref = (seriesId: string) =>
 export const mappingSetVersionHref = (seriesId: string, versionId: string) =>
   `${mappingSetHref(seriesId)}/versions/${encodeURIComponent(versionId)}`;
 
-/** SPDX's page for a licence id, e.g. CC-BY-4.0. */
+/** SPDX's page for a licence id, e.g. CC0-1.0. */
 export const licenseHref = (spdxId: string) =>
   `https://spdx.org/licenses/${encodeURIComponent(spdxId)}`;

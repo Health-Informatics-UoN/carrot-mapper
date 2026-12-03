@@ -2,8 +2,8 @@
 Interim licensing model (discussion #44).
 
 1. Record which Registry Terms a publisher accepted on each ImportJob.
-2. Seed the registry's licence allowlist: the Open Definition "recommended
-conformant" licences (https://opendefinition.org/licenses/).
+2. Seed the registry's licence allowlist. For the first launch that is the
+public-domain dedications only, CC0-1.0 and PDDL-1.0.
 
 The registry hosts public, open-licensed mapping sets only, so this short
 curated list replaces the full SPDX License List that the Airflow
@@ -38,38 +38,6 @@ OPEN_LICENSES = [
         [
             "https://opendatacommons.org/licenses/pddl/1.0/",
             "https://opendatacommons.org/licenses/pddl/1-0/",
-        ],
-    ),
-    (
-        "CC-BY-4.0",
-        "Creative Commons Attribution 4.0 International",
-        [
-            "https://creativecommons.org/licenses/by/4.0/",
-            "https://creativecommons.org/licenses/by/4.0/legalcode",
-        ],
-    ),
-    (
-        "ODC-By-1.0",
-        "Open Data Commons Attribution License v1.0",
-        [
-            "https://opendatacommons.org/licenses/by/1.0/",
-            "https://opendatacommons.org/licenses/by/1-0/",
-        ],
-    ),
-    (
-        "CC-BY-SA-4.0",
-        "Creative Commons Attribution Share Alike 4.0 International",
-        [
-            "https://creativecommons.org/licenses/by-sa/4.0/",
-            "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
-        ],
-    ),
-    (
-        "ODbL-1.0",
-        "Open Data Commons Open Database License v1.0",
-        [
-            "https://opendatacommons.org/licenses/odbl/1.0/",
-            "https://opendatacommons.org/licenses/odbl/1-0/",
         ],
     ),
 ]
@@ -114,7 +82,9 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="importjob",
             name="terms_version",
-            field=models.CharField(blank=True, default="", max_length=32),
+            field=models.CharField(
+                blank=True, db_default="", default="", max_length=32
+            ),
         ),
         migrations.AddField(
             model_name="importjob",
