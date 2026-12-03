@@ -110,7 +110,7 @@ function PublishVersionDialog({
       <div className="flex flex-col items-end gap-1">
         <DialogTrigger asChild>
           <Button size="sm" disabled={!!disabledReason}>
-            <CloudUpload className="size-4" /> Publish
+            <Globe className="size-4" /> Publish
           </Button>
         </DialogTrigger>
         {disabledReason && (
