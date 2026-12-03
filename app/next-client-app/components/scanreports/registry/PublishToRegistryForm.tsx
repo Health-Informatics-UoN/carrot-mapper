@@ -282,7 +282,7 @@ export function PublishToRegistryForm({
             </p>
           )}
 
-          {/* Mapping set version, licence selection and ORCID preferences. */}
+          {/* Mapping set version, ORCID preferences, licence and status. */}
           <section className="-mt-2 space-y-4">
             {/*
               SemVer release type selector.
@@ -310,6 +310,17 @@ export function PublishToRegistryForm({
               validationError={touched.license ? errors.license : undefined}
               onChange={(value) => {
                 setFieldValue("license", value);
+              }}
+            />
+
+            {/*
+              Publish as soon as the import finishes, or keep a draft
+              to review and publish later from the Registry.
+            */}
+            <RegistryStatusField
+              status={values.status}
+              onChange={(value) => {
+                setFieldValue("status", value);
               }}
             />
           </section>
@@ -368,17 +379,6 @@ export function PublishToRegistryForm({
                 </p>
               )}
             </div>
-
-            {/*
-              Publish as soon as the import finishes, or keep a draft
-              to review and publish later from the Registry.
-            */}
-            <RegistryStatusField
-              status={values.status}
-              onChange={(value) => {
-                setFieldValue("status", value);
-              }}
-            />
           </section>
 
           {/* Cancel and publication actions. */}

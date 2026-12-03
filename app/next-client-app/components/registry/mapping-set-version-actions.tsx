@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Ban, CloudUpload, Loader2 } from "lucide-react";
+import { AlertCircle, Ban, CloudUpload, Globe, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   publishMappingSetVersion,
