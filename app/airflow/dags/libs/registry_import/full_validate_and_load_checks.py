@@ -691,8 +691,8 @@ def resolve_license(
     Licences are compared as License ids, so an alias IRI (a License's
     see_also) matches. The file and the request may not disagree, since the
     stored file is served as-is. A file without a license takes the request's,
-    so the raw file has none (warned); a license the registry doesn't know is
-    kept unlinked (warned), unless the request named one.
+    so the raw file has none (warned); a license that isn't one of the
+    registry's allowed Licenses is rejected.
     """
     if not file_iri:
         if license_id:

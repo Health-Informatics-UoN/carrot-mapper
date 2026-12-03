@@ -356,9 +356,7 @@ class TestScanReportRegistryPublish(TestCase):
     @patch(TRIGGER)
     def test_rejected_with_missing_or_stale_terms_version(self, mock_trigger):
         self._add_rule()
-        without_version = {
-            k: v for k, v in self.body.items() if k != "terms_version"
-        }
+        without_version = {k: v for k, v in self.body.items() if k != "terms_version"}
 
         for body in (without_version, {**self.body, "terms_version": "2000-01-old"}):
             with self.subTest(terms_version=body.get("terms_version")):

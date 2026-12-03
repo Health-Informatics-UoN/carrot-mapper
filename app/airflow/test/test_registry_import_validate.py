@@ -433,8 +433,8 @@ NO_LICENSE = HEADER.replace(f"#license: {CC_BY_IRI}\n", "") + COLUMNS + ROW
         (HEADER + COLUMNS + ROW, None, "CC0-1.0", None, "license_mismatch", None),
         # no request License: the file's is linked
         (HEADER + COLUMNS + ROW, "CC-BY-4.0", None, "CC-BY-4.0", None, None),
-        # no request License and an unknown IRI: kept unlinked
-        (HEADER + COLUMNS + ROW, None, None, None, None, "unknown_license"),
+        # no request License and an IRI that isn't an allowed License
+        (HEADER + COLUMNS + ROW, None, None, None, "license_not_allowed", None),
         # no license in the file: the request's, with a warning
         (NO_LICENSE, None, "CC0-1.0", "CC0-1.0", None, "license_not_in_file"),
         # no license anywhere
@@ -454,11 +454,10 @@ def test_license_resolution(text, file_license_id, license_id, linked, error, wa
     assert plan.mapping_set.license_id == linked
 
 
-def test_unknown_license_iri_is_kept_in_extra_metadata():
+def test_license_outside_the_allowed_list_is_rejected():
     plan = plan_for(HEADER + COLUMNS + ROW, license_id=None, file_license_id=None)
-    assert plan.ok
-    assert plan.mapping_set.license_id is None
-    assert plan.mapping_set.extra_metadata["license"] == CC_BY_IRI
+    assert not plan.ok
+    assert "license_not_allowed" in codes(plan, "error")
 
 
 def test_linked_license_is_not_in_extra_metadata():
