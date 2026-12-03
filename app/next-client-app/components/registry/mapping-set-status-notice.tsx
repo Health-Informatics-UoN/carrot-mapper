@@ -30,7 +30,7 @@ export function MappingSetStatusNotice({
         <AlertDescription>
           {mappingSet.withdrawal_reason && (
             <p className="whitespace-pre-wrap break-words">
-              {mappingSet.withdrawal_reason}
+              Reason: {mappingSet.withdrawal_reason}
             </p>
           )}
           <p>
