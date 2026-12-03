@@ -1,18 +1,11 @@
 "use client";
 
 import { useId } from "react";
-import { InfoIcon } from "lucide-react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
-import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
 import type { RegistryPublishVersions, ReleaseType } from "@/api/registry";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { Tooltips } from "@/components/core/Tooltips";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -22,22 +15,22 @@ const RELEASE_TYPES: {
   label: string;
   description: string;
 }[] = [
-    {
-      value: "major",
-      label: "Major",
-      description: "Mappings removed or changed",
-    },
-    {
-      value: "minor",
-      label: "Minor",
-      description: "Mappings added",
-    },
-    {
-      value: "patch",
-      label: "Patch",
-      description: "Metadata or small fixes",
-    },
-  ];
+  {
+    value: "major",
+    label: "Major",
+    description: "Mappings removed or changed",
+  },
+  {
+    value: "minor",
+    label: "Minor",
+    description: "Mappings added",
+  },
+  {
+    value: "patch",
+    label: "Patch",
+    description: "Metadata or small fixes",
+  },
+];
 
 // Props for the loaded versions, the selected release type and validation feedback.
 interface Props {
@@ -83,35 +76,11 @@ export function RegistryVersionField({
           )}
         </span>
 
-        <TooltipProvider delayDuration={100}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="Mapping set version information"
-                className={cn(
-                  "ml-1 rounded-sm text-muted-foreground",
-                  "focus-visible:outline-none",
-                  "focus-visible:ring-2 focus-visible:ring-ring",
-                  "focus-visible:ring-offset-2",
-                )}
-              >
-                <InfoIcon className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-
-            <TooltipPortal>
-              <TooltipContent
-                collisionPadding={8}
-                className="max-w-[min(24rem,calc(100vw-2rem))] text-center whitespace-pre-wrap"
-              >
-                Versions follow Semantic Versioning (MAJOR.MINOR.PATCH).
-                Each new version is higher than every existing version
-                of this mapping set, including withdrawn ones.
-              </TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
-        </TooltipProvider>
+        <Tooltips
+          content="Versions follow Semantic Versioning."
+          link="https://semver.org/"
+          side="top"
+        />
       </div>
 
       {loading ? (
@@ -121,8 +90,7 @@ export function RegistryVersionField({
       ) : !versions ? null : latest === null ? (
         // The first publish has nothing to bump from.
         <p role="status" className="text-sm text-muted-foreground">
-          This is the first publication of this mapping set: it will be
-          version{" "}
+          This is the first publication of this mapping set: it will be version{" "}
           <strong className="font-semibold text-foreground">
             {versions.next_versions.major}
           </strong>
@@ -200,10 +168,7 @@ export function RegistryVersionField({
                       </span>
 
                       {/* Release type label. */}
-                      <span
-                        id={optionLabelId}
-                        className="text-sm font-medium"
-                      >
+                      <span id={optionLabelId} className="text-sm font-medium">
                         {option.label}
                       </span>
                     </span>
@@ -229,10 +194,7 @@ export function RegistryVersionField({
             })}
           </RadioGroup.Root>
 
-          <p
-            id={latestVersionId}
-            className="text-xs text-muted-foreground"
-          >
+          <p id={latestVersionId} className="text-xs text-muted-foreground">
             Latest version: {latest}
           </p>
         </>
@@ -240,11 +202,7 @@ export function RegistryVersionField({
 
       {/* Display and announce release type validation errors. */}
       {validationError && (
-        <p
-          id={errorId}
-          role="alert"
-          className="text-xs text-destructive"
-        >
+        <p id={errorId} role="alert" className="text-xs text-destructive">
           {validationError}
         </p>
       )}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { AlertCircle, CloudUpload } from "lucide-react";
+import { AlertCircle, CloudUpload, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
@@ -29,6 +30,8 @@ import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
 import { RegistryVersionField } from "./RegistryVersionField";
+import { Tooltips } from "@/components/core/Tooltips";
+import { mappingSetHref } from "@/lib/registry/urls";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -51,13 +54,16 @@ interface FormValues {
 
 // Yup schema for validating required fields and input length.
 // The first publish is always 1.0.0, so a release type is only needed after it.
-const buildValidationSchema = (requireReleaseType: boolean) =>
+// The title is only entered on the first publish; new versions keep the set's title.
+const buildValidationSchema = (isNewVersion: boolean) =>
   Yup.object({
-    title: Yup.string()
-      .trim()
-      .max(500, "Title must be 500 characters or fewer.")
-      .required("Title is required."),
-    releaseType: requireReleaseType
+    title: isNewVersion
+      ? Yup.string()
+      : Yup.string()
+          .trim()
+          .max(500, "Title must be 500 characters or fewer.")
+          .required("Title is required."),
+    releaseType: isNewVersion
       ? Yup.string().required("Choose the kind of release.")
       : Yup.string(),
     license: Yup.string().required("License is required."),
@@ -195,55 +201,79 @@ export function PublishToRegistryForm({
             </Alert>
           )}
 
-          {/* Mapping set title and description. */}
-          <section className="space-y-4 border-b border-border pb-3">
-            {/* Required mapping set title. */}
-            <div className="space-y-2">
-              <Label htmlFor="registry-title">
-                Title <RequiredIndicator />
-              </Label>
+          {/* Mapping set title and description - only required for the first publish. */}
+          {isFirstPublish && (
+            <section className="space-y-4 border-b border-border pb-3">
+              {/* Required mapping set title. */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="registry-title">
+                    Title <RequiredIndicator />
+                  </Label>
+                  <Tooltips
+                    content="The title of the mapping set. Only required for the first publish."
+                    side="right"
+                  />
+                </div>
+                <Input
+                  id="registry-title"
+                  name="title"
+                  value={values.title}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  aria-required="true"
+                  aria-invalid={!!(touched.title && errors.title)}
+                  aria-describedby={
+                    touched.title && errors.title
+                      ? "registry-title-error"
+                      : undefined
+                  }
+                  placeholder="Enter mapping set title"
+                />
 
-              <Input
-                id="registry-title"
-                name="title"
-                value={values.title}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                aria-required="true"
-                aria-invalid={!!(touched.title && errors.title)}
-                aria-describedby={
-                  touched.title && errors.title
-                    ? "registry-title-error"
-                    : undefined
-                }
-                placeholder="Enter mapping set title"
-              />
+                {/* Show validation errors after the field has been touched. */}
+                {touched.title && errors.title && (
+                  <p
+                    id="registry-title-error"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.title}
+                  </p>
+                )}
+              </div>
 
-              {/* Show validation errors after the field has been touched. */}
-              {touched.title && errors.title && (
-                <p
-                  id="registry-title-error"
-                  className="text-xs text-destructive"
-                >
-                  {errors.title}
-                </p>
-              )}
-            </div>
+              {/* Optional mapping set description. */}
+              <div className="space-y-2">
+                <Label htmlFor="registry-description">Description</Label>
 
-            {/* Optional mapping set description. */}
-            <div className="space-y-2">
-              <Label htmlFor="registry-description">Description</Label>
+                <Textarea
+                  id="registry-description"
+                  name="description"
+                  value={values.description}
+                  onChange={handleChange}
+                  rows={3}
+                  placeholder="Describe your mapping set..."
+                />
+              </div>
+            </section>
+          )}
 
-              <Textarea
-                id="registry-description"
-                name="description"
-                value={values.description}
-                onChange={handleChange}
-                rows={3}
-                placeholder="Describe your mapping set..."
-              />
-            </div>
-          </section>
+          {/* Link to the already published mapping set's versions. */}
+          {!isFirstPublish && versions?.series_id && (
+            <p className="border-b border-border pb-3 text-sm text-muted-foreground">
+              This mapping set is already in the Registry.{" "}
+              <Link
+                href={mappingSetHref(versions.series_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+              >
+                View mapping set
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            </p>
+          )}
 
           {/* Mapping set version, licence selection and ORCID preferences. */}
           <section className="-mt-2 space-y-4">

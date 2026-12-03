@@ -100,11 +100,16 @@ def latest_publish_job(scan_report: ScanReport) -> ImportJob | None:
 
 def next_versions(scan_report: ScanReport) -> dict[str, Any]:
     """
-    The latest version, the version each release type would publish, and
-    the scan report's latest publish job.
+    The set's series id (None before the first publish), its latest version
+    and the version each release type would publish.
     """
     latest = latest_set_version(scan_report)
     return {
+        "series_id": MappingSetSeries.objects.filter(
+            set_uri=scan_report_set_uri(scan_report)
+        )
+        .values_list("id", flat=True)
+        .first(),
         "latest_version": latest,
         "next_versions": {
             release_type: bump(latest, release_type)
@@ -160,12 +165,30 @@ def submit_direct_publish(
                 }
             )
 
+        # A blank title or description keeps the set's first version's.
+        title = metadata.get("title", "")
+        description = metadata.get("description", "")
+        first = (
+            MappingSet.objects.filter(series=series)
+            .order_by("created_at")
+            .values("title", "description")
+            .first()
+            if series is not None
+            else None
+        )
+        if first is not None:
+            title, description = first["title"], first["description"]
+        elif not title:
+            raise ValidationError(
+                {"title": ["A title is required for the first publish."]}
+            )
+
         set_version = bump(latest_set_version(scan_report), metadata["release_type"])
         overrides = {
             "set_uri": set_uri,
             "set_version": set_version,
-            "title": metadata["title"],
-            "description": metadata.get("description", ""),
+            "title": title,
+            "description": description,
             "license": metadata["license"].pk,
             "status": metadata["status"],
             "include_author_orcid_ids": metadata.get("include_author_orcid_ids", False),

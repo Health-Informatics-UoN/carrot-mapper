@@ -1,15 +1,9 @@
 "use client";
 
-import { Info, TriangleAlert } from "lucide-react";
-import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
+import { TriangleAlert } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltips } from "@/components/core/Tooltips";
 
 /* ---- Interfaces ---- */
 
@@ -40,31 +34,11 @@ export function RegistryOrcidFields({
           checked={includeAuthorOrcidIds}
           onCheckedChange={(checked) => onIncludeChange(checked === true)}
         />
-        <Label htmlFor="include-orcids">Include Author ORCID(s) in SSSOM</Label>
-
-        {/* Tooltip explaining where ORCID identifiers are retrieved from. */}
-        <TooltipProvider delayDuration={100}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="ORCID information"
-                className="ml-1 text-muted-foreground"
-              >
-                <Info className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipPortal>
-              <TooltipContent
-                collisionPadding={8}
-                className="max-w-[min(24rem,calc(100vw-2rem))] text-center whitespace-pre-wrap"
-              >
-                Include author and co-author ORCID identifiers from their
-                profiles in the SSSOM metadata.
-              </TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
-        </TooltipProvider>
+        <Label htmlFor="include-orcids">Include ORCID(s)</Label>
+        <Tooltips
+          content="Include author and co-author ORCID identifiers from their profiles in the SSSOM metadata."
+          side="right"
+        />
       </div>
 
       {/* Show a reminder to update profile ORCIDs only when inclusion is enabled. */}
