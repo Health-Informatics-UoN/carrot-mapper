@@ -93,7 +93,9 @@ export function PublishToRegistryForm({
   const [submitError, setSubmitError] = useState("");
 
   // The set's latest version and the version each release type would publish.
-  const [versions, setVersions] = useState<RegistryPublishVersions | null>(null);
+  const [versions, setVersions] = useState<RegistryPublishVersions | null>(
+    null,
+  );
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [versionsError, setVersionsError] = useState("");
   const isFirstPublish = versions?.latest_version === null;
@@ -109,12 +111,15 @@ export function PublishToRegistryForm({
         else setVersionsError(result.message);
       })
       .catch(() => {
-        if (active) setVersionsError("Could not load the mapping set's versions.");
+        if (active)
+          setVersionsError("Could not load the mapping set's versions.");
       })
       .finally(() => {
         if (active) setVersionsLoading(false);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [scanReportId]);
 
   const handleSubmit = async (values: FormValues) => {
@@ -132,10 +137,7 @@ export function PublishToRegistryForm({
     };
 
     try {
-      const result = await publishScanReportToRegistry(
-        scanReportId,
-        payload,
-      );
+      const result = await publishScanReportToRegistry(scanReportId, payload);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -144,9 +146,12 @@ export function PublishToRegistryForm({
       }
 
       // Confirm that the publication job has been queued.
-      toast.success(`Publication of version ${result.job.set_version} queued.`, {
-        description: `Import job: ${result.job.import_job_id}`,
-      });
+      toast.success(
+        `Publication of version ${result.job.set_version} queued.`,
+        {
+          description: `Import job: ${result.job.import_job_id}`,
+        },
+      );
 
       onPublished(result.job);
     } catch {
@@ -180,18 +185,18 @@ export function PublishToRegistryForm({
         setFieldValue,
       }) => (
         <form onSubmit={submitForm} className="space-y-6">
-
           {/* Display version loading and publication errors returned by the backend. */}
           {(versionsError || submitError) && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertDescription>{submitError || versionsError}</AlertDescription>
+              <AlertDescription>
+                {submitError || versionsError}
+              </AlertDescription>
             </Alert>
           )}
 
           {/* Mapping set title and description. */}
           <section className="space-y-4 border-b border-border pb-3">
-
             {/* Required mapping set title. */}
             <div className="space-y-2">
               <Label htmlFor="registry-title">
@@ -227,9 +232,7 @@ export function PublishToRegistryForm({
 
             {/* Optional mapping set description. */}
             <div className="space-y-2">
-              <Label htmlFor="registry-description">
-                Description
-              </Label>
+              <Label htmlFor="registry-description">Description</Label>
 
               <Textarea
                 id="registry-description"
@@ -244,7 +247,6 @@ export function PublishToRegistryForm({
 
           {/* Mapping set version, licence selection and ORCID preferences. */}
           <section className="-mt-2 space-y-4">
-
             {/*
               SemVer release type selector.
               The backend derives the version from the set's highest version.
@@ -260,29 +262,17 @@ export function PublishToRegistryForm({
                 setFieldValue("releaseType", value);
               }}
             />
-
-            {/*
-              Reusable licence selector.
-              Synchronises the selected SPDX ID with Formik state.
-            */}
-            <RegistryLicenseField
-              license={values.license}
-              validationError={
-                touched.license ? errors.license : undefined
-              }
-              onChange={(value) => {
-                setFieldValue("license", value);
-              }}
-            />
-
-            {/*
-              Reusable ORCID component.
-              Allows users to enable or disable inclusion of author ORCIDs.
-            */}
             <RegistryOrcidFields
               includeAuthorOrcidIds={values.includeAuthorOrcidIds}
               onIncludeChange={(value) => {
                 setFieldValue("includeAuthorOrcidIds", value);
+              }}
+            />
+            <RegistryLicenseField
+              license={values.license}
+              validationError={touched.license ? errors.license : undefined}
+              onChange={(value) => {
+                setFieldValue("license", value);
               }}
             />
           </section>
@@ -317,8 +307,8 @@ export function PublishToRegistryForm({
                 >
                   I confirm I have the right to share these mappings under the
                   selected licence, including any content from licensed
-                  vocabularies (e.g. CPT4, SNOMED CT), and I agree to the{" "}
-                  {/* New tab, so the form isn't lost. */}
+                  vocabularies, understood what publishing means, and I agree to
+                  the {/* New tab, so the form isn't lost. */}
                   <a
                     href={REGISTRY_TERMS_PATH}
                     target="_blank"
