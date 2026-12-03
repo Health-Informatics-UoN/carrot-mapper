@@ -109,7 +109,7 @@ export function RegistryLicenseField({
         </p>
       ) : (
         <>
-          <Select value={license} onValueChange={onChange} required>
+          <Select value={license} onValueChange={onChange}>
             <SelectTrigger
               id={triggerId}
               aria-labelledby={labelId}
