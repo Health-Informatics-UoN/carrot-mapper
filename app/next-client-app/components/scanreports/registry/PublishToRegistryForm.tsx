@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { AlertCircle, CloudUpload, ExternalLink } from "lucide-react";
+import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
@@ -394,7 +394,11 @@ export function PublishToRegistryForm({
 
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
-              <CloudUpload className="size-4" />
+              {values.status === "DRAFT" ? (
+                <Save className="size-4" />
+              ) : (
+                <CloudUpload className="size-4" />
+              )}
               {values.status === "DRAFT"
                 ? isSubmitting
                   ? "Saving draft..."
