@@ -512,7 +512,7 @@ class TestScanReportRegistryPublish(TestCase):
         self._add_version("1.0.0")
 
         first = self.client.post(self.url, self.body, format="json")
-        for change in ({"title": "Another title"}, {"release_type": "major"}):
+        for change in ({"include_author_orcid_ids": False}, {"release_type": "major"}):
             with self.subTest(change=change):
                 second = self.client.post(
                     self.url, {**self.body, **change}, format="json"
