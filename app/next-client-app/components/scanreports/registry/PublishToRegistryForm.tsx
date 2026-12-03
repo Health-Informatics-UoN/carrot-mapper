@@ -83,9 +83,6 @@ export function PublishToRegistryForm({
   const [versions, setVersions] = useState<RegistryPublishVersions | null>(
     null,
   );
-  const [versions, setVersions] = useState<RegistryPublishVersions | null>(
-    null,
-  );
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [versionsError, setVersionsError] = useState("");
   const isFirstPublish = versions?.latest_version === null;
@@ -103,15 +100,10 @@ export function PublishToRegistryForm({
       .catch(() => {
         if (active)
           setVersionsError("Could not load the mapping set's versions.");
-        if (active)
-          setVersionsError("Could not load the mapping set's versions.");
       })
       .finally(() => {
         if (active) setVersionsLoading(false);
       });
-    return () => {
-      active = false;
-    };
     return () => {
       active = false;
     };
@@ -133,7 +125,6 @@ export function PublishToRegistryForm({
 
     try {
       const result = await publishScanReportToRegistry(scanReportId, payload);
-      const result = await publishScanReportToRegistry(scanReportId, payload);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -142,12 +133,6 @@ export function PublishToRegistryForm({
       }
 
       // Confirm that the publication job has been queued.
-      toast.success(
-        `Publication of version ${result.job.set_version} queued.`,
-        {
-          description: `Import job: ${result.job.import_job_id}`,
-        },
-      );
       toast.success(
         values.status === "DRAFT"
           ? `Draft of version ${result.job.set_version} queued.`
@@ -191,9 +176,6 @@ export function PublishToRegistryForm({
           {(versionsError || submitError) && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertDescription>
-                {submitError || versionsError}
-              </AlertDescription>
               <AlertDescription>
                 {submitError || versionsError}
               </AlertDescription>
@@ -298,7 +280,6 @@ export function PublishToRegistryForm({
             */}
             <RegistryLicenseField
               license={values.license}
-              validationError={touched.license ? errors.license : undefined}
               validationError={touched.license ? errors.license : undefined}
               onChange={(value) => {
                 setFieldValue("license", value);
