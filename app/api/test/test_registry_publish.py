@@ -22,6 +22,7 @@ from mapping.models import (
 )
 from registry.models import (
     CARROT_MAPPING_SET_NAMESPACE,
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     License,
@@ -240,6 +241,7 @@ class TestScanReportRegistryPublish(TestCase):
             "release_type": "minor",
             "license": "CC-BY-4.0",
             "description": "Mappings from the test scan report.",
+            "accept_terms": True,
         }
 
     def _add_rule(self, omop_field_name="gender_concept_id"):
@@ -265,6 +267,8 @@ class TestScanReportRegistryPublish(TestCase):
         self.assertEqual(job.origin_id, Origin.CARROT_DIRECT_PUBLISH)
         self.assertEqual(job.submitted_by, self.author)
         self.assertEqual(job.dag_run_id, "manual__run-1")
+        self.assertEqual(job.terms_version, REGISTRY_TERMS_VERSION)
+        self.assertIsNotNone(job.terms_accepted_at)
 
         conf = mock_trigger.call_args.args[0]
         self.assertEqual(conf["import_job_id"], str(job.id))
@@ -329,6 +333,32 @@ class TestScanReportRegistryPublish(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(ImportJob.objects.exists())
         mock_trigger.assert_not_called()
+
+    @patch(TRIGGER)
+    def test_rejected_without_accepting_terms(self, mock_trigger):
+        self._add_rule()
+        without_terms = {k: v for k, v in self.body.items() if k != "accept_terms"}
+
+        for body in (without_terms, {**self.body, "accept_terms": False}):
+            with self.subTest(accept_terms=body.get("accept_terms")):
+                response = self.client.post(self.url, body, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("accept_terms", response.data)
+
+        self.assertIn("/registry/terms", str(response.data["accept_terms"]))
+        self.assertFalse(ImportJob.objects.exists())
+        mock_trigger.assert_not_called()
+
+    @patch(TRIGGER, return_value="manual__run-1")
+    def test_terms_acceptance_is_not_sent_to_the_dag(self, mock_trigger):
+        self._add_rule()
+
+        self.client.post(self.url, self.body, format="json")
+
+        conf = mock_trigger.call_args.args[0]
+        self.assertNotIn("accept_terms", conf)
+        self.assertNotIn("accept_terms", conf["overrides"])
 
     @patch(TRIGGER)
     def test_rejected_with_unknown_license(self, mock_trigger):

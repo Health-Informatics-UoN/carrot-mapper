@@ -14,6 +14,7 @@ from services.worker_service import get_worker_service
 
 from registry.models import (
     CARROT_MAPPING_SET_NAMESPACE,
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     MappingSet,
@@ -202,10 +203,14 @@ def submit_direct_publish(
             "mapper_version": mapper_version,
             "overrides": overrides,
         }
+        # The serializer only lets a publish through once the user has
+        # accepted the terms. Kept out of overrides, which go to the DAG.
         job = ImportJob.objects.create(
             submitted_by=user,
             origin_id=Origin.CARROT_DIRECT_PUBLISH,
             params=params,
+            terms_version=REGISTRY_TERMS_VERSION,
+            terms_accepted_at=timezone.now(),
         )
 
     # Triggered after commit so the DAG can always see the job row.

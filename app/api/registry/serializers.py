@@ -54,6 +54,20 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "always included when their profile has one."
         ),
     )
+    accept_terms = serializers.BooleanField(
+        help_text=(
+            "Must be true: the publisher accepts the Carrot Mappings Registry "
+            "Terms (/registry/terms). Recorded on the import job."
+        ),
+    )
+
+    def validate_accept_terms(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError(
+                "You must accept the Carrot Mappings Registry Terms "
+                "(/registry/terms) to publish."
+            )
+        return value
 
 
 class MappingSetWithdrawSerializer(serializers.Serializer):

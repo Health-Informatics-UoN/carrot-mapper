@@ -138,6 +138,13 @@ class ImportJobStatus(models.TextChoices):
     FAILED = "FAILED", "Failed"
 
 
+# Version of the Carrot Mappings Registry Terms a publisher accepts, recorded
+# on each publish's ImportJob. Keep in sync with REGISTRY_TERMS_VERSION in
+# next-client-app/constants/mapping-registry.ts, which shows these terms at
+# /registry/terms; bump both whenever the terms change.
+REGISTRY_TERMS_VERSION = "2026-12-interim"
+
+
 class ImportJob(models.Model):
     """Tracks one publish/import attempt into the registry."""
 
@@ -167,6 +174,10 @@ class ImportJob(models.Model):
     # Written by the registry_import DAG on success, e.g.
     # {"rows": 1200, "terms_created": 340, "warnings": 2}.
     stats = models.JSONField(default=dict, blank=True)
+    # The Registry Terms the submitter accepted (REGISTRY_TERMS_VERSION) and
+    # when. Blank for jobs that didn't go through a terms check.
+    terms_version = models.CharField(max_length=32, blank=True, default="")
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-started_at"]
