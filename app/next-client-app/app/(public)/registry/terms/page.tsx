@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { REGISTRY_TERMS_VERSION } from "@/constants/mapping-registry";
 import { registryContactEmail } from "@/constants";
+import { LICENSE_SUMMARIES } from "@/constants/mapping-registry";
 
 export const metadata: Metadata = {
   title: "Registry Terms | Carrot Mapping Registry",
@@ -13,14 +14,7 @@ export const metadata: Metadata = {
     "Interim terms for publishing and reusing mappings in the Carrot Mapping Registry.",
 };
 
-const OPEN_LICENSES = [
-  "CC0 1.0",
-  "PDDL 1.0",
-  "CC BY 4.0",
-  "ODC-By 1.0",
-  "CC BY-SA 4.0",
-  "ODbL 1.0",
-];
+const OPEN_LICENSES = Object.keys(LICENSE_SUMMARIES);
 
 function Section({
   id,
