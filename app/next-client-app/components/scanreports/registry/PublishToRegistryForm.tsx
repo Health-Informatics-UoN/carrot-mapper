@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   DEFAULT_PUBLISH_LICENSE,
   REGISTRY_TERMS_PATH,
+  REGISTRY_TERMS_VERSION,
 } from "@/constants/mapping-registry";
 import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
@@ -140,6 +141,7 @@ export function PublishToRegistryForm({
       include_author_orcid_ids: values.includeAuthorOrcidIds,
       license: values.license,
       accept_terms: values.acceptTerms,
+      terms_version: REGISTRY_TERMS_VERSION,
     };
 
     try {
@@ -335,10 +337,10 @@ export function PublishToRegistryForm({
                   htmlFor="registry-accept-terms"
                   className="block text-sm leading-snug font-normal"
                 >
-                  I confirm I have the right to share these mappings under the
-                  selected licence, including any content from licensed
-                  vocabularies, understood what publishing means, and I agree to
-                  the {/* New tab, so the form isn't lost. */}
+                  I confirm that I have the right to share these mappings under
+                  the selected licence, including any content from licensed
+                  vocabularies. I understand the implications of publishing and
+                  agree to the {/* New tab, so the form isn't lost. */}
                   <a
                     href={REGISTRY_TERMS_PATH}
                     target="_blank"
