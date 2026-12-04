@@ -17,13 +17,13 @@ import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
-import { format } from "date-fns/format";
 import { HandleArchive } from "@/components/core/HandleArchive";
 import { useState } from "react";
 import DeleteDialog from "@/components/scanreports/DeleteDialog";
 import { MappingStatus } from "@/components/scanreports/MappingStatus";
 import { UploadStatusOptions } from "@/constants/scanReportStatus";
 import { StatusIcon } from "@/components/core/StatusIcon";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export const columns: ColumnDef<ScanReport>[] = [
   {
@@ -105,13 +105,12 @@ export const columns: ColumnDef<ScanReport>[] = [
     enableSorting: true,
     cell: ({ row }) => {
       const { upload_status, upload_status_details } = row.original;
-      const date = new Date(row.original.created_at);
-
       return (
         <div className="flex items-center gap-2">
-          <span className="tabular-nums">
-            {format(date, "d MMM yyyy HH:mm")}
-          </span>
+          <LocalDateTime
+            value={row.original.created_at}
+            className="tabular-nums"
+          />
           <StatusIcon
             statusOptions={UploadStatusOptions}
             status={upload_status || { value: "IN_PROGRESS" }}

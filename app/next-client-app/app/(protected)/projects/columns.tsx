@@ -3,8 +3,8 @@
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Button } from "@/components/ui/button";
 import { ColumnDef } from "@tanstack/react-table";
-import { format } from "date-fns/format";
 import Link from "next/link";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export const columns: ColumnDef<Project>[] = [
   {
@@ -37,9 +37,6 @@ export const columns: ColumnDef<Project>[] = [
     ),
     enableHiding: true,
     enableSorting: true,
-    cell: ({ row }) => {
-      const date = new Date(row.original.created_at);
-      return format(date, "d MMM yyyy HH:mm");
-    },
+    cell: ({ row }) => <LocalDateTime value={row.original.created_at} />,
   },
 ];

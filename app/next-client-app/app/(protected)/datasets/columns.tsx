@@ -11,9 +11,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EyeNoneIcon, EyeOpenIcon, Pencil2Icon } from "@radix-ui/react-icons";
-import { format } from "date-fns/format";
 import Link from "next/link";
 import { HandleArchive } from "@/components/core/HandleArchive";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export const columns: ColumnDef<DataSet>[] = [
   {
@@ -80,12 +80,9 @@ export const columns: ColumnDef<DataSet>[] = [
     ),
     enableHiding: true,
     enableSorting: true,
-    cell: ({ row }) => {
-      const date = new Date(row.original.created_at);
-      return (
-        <span className="tabular-nums">{format(date, "d MMM yyyy HH:mm")}</span>
-      );
-    },
+    cell: ({ row }) => (
+      <LocalDateTime value={row.original.created_at} className="tabular-nums" />
+    ),
   },
   {
     id: "actions",

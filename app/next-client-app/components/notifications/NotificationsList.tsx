@@ -1,6 +1,5 @@
 "use client";
 
-import { format } from "date-fns/format";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -10,6 +9,7 @@ import {
 } from "@/api/notifications";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { cn } from "@/lib/utils";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export function NotificationsList({
   notifications,
@@ -82,7 +82,10 @@ export function NotificationsList({
                   {notification.text}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {format(notification.created_at, "d MMM HH:mm")}
+                  <LocalDateTime
+                    value={notification.created_at}
+                    pattern="d MMM HH:mm"
+                  />
                 </span>
               </div>
               {!read && (

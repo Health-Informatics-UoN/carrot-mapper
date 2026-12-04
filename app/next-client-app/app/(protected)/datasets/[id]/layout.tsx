@@ -4,7 +4,6 @@ import { Database } from "lucide-react";
 import { Boundary } from "@/components/core/boundary";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { format } from "date-fns/format";
 import { getDataSet, getDatasetPermissions } from "@/api/datasets";
 import { Badge } from "@/components/ui/badge";
 import { InfoItem } from "@/components/core/InfoItem";
@@ -18,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ChevronDownIcon, Folders } from "lucide-react";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 interface LayoutProps {
   params: Promise<{ id: string }>;
@@ -61,7 +61,6 @@ export default async function DatasetLayout({
   const dataPartner = dataset.data_partner;
   const projects = dataset.projects;
 
-  const createdDate = new Date(dataset.created_at);
   if (
     !requiredPermissions.some((permission) =>
       permissions.permissions.includes(permission),
@@ -81,7 +80,12 @@ export default async function DatasetLayout({
         <InfoItem label="Data Partner" value={dataPartner.name} />
         <InfoItem
           label="Created"
-          value={format(createdDate, "MMM dd, yyyy h:mm a")}
+          value={
+            <LocalDateTime
+              value={dataset.created_at}
+              pattern="MMM dd, yyyy h:mm a"
+            />
+          }
           className="py-1 md:py-0 md:px-3"
         />
       </div>

@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Suspense } from "react";
 import { ScanReportTableSkeleton } from "@/components/scanreports/ScanReportTableSkeleton";
-import { format } from "date-fns/format";
 import { InfoItem } from "@/components/core/InfoItem";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -27,6 +26,7 @@ import { ActionsDownloadMenu } from "./actions-download-menu";
 import { DescriptionPopover } from "@/components/core/DescriptionPopover";
 import { PublishToRegistryDialog } from "@/components/scanreports/registry/PublishToRegistryDialog";
 import { enableMappingsRegistryFeatures } from "@/constants";
+import { LocalDateTime } from "@/components/core/LocalDateTime";
 
 export async function generateMetadata({
   params,
@@ -95,7 +95,6 @@ export default async function ScanReportLayout(
     return <Forbidden />;
   }
 
-  const createdDate = new Date(scanreport.created_at);
   return (
     <div className="space-y-2">
       {/* Details line */}
@@ -136,7 +135,12 @@ export default async function ScanReportLayout(
         </h3>
         <InfoItem
           label="Created"
-          value={format(createdDate, "MMM dd, yyyy h:mm a")}
+          value={
+            <LocalDateTime
+              value={scanreport.created_at}
+              pattern="MMM dd, yyyy h:mm a"
+            />
+          }
           className="py-1 md:py-0 md:px-3"
         />
         <div className="py-1 md:py-0 md:px-3 h-5 flex items-center gap-2 text-muted-foreground">
@@ -186,7 +190,10 @@ export default async function ScanReportLayout(
         {/* Publish to Registry button */}
         <div className="flex items-center gap-2">
           {canEdit && enableMappingsRegistryFeatures === "true" && (
-            <PublishToRegistryDialog scanReportId={params.id} scanReportName={scanreport.dataset} />
+            <PublishToRegistryDialog
+              scanReportId={params.id}
+              scanReportName={scanreport.dataset}
+            />
           )}
 
           {/* Actions button */}
