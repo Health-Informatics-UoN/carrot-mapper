@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate, orDash } from "@/lib/registry/format";
+import { formatDateTime, orDash } from "@/lib/registry/format";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { MappingSet } from "@/types/mapping-registry";
 
@@ -34,7 +34,7 @@ export function getMappingSetVersionColumns(
     },
     {
       id: "published_at",
-      accessorFn: (set) => formatDate(set.published_at),
+      accessorFn: (set) => formatDateTime(set.published_at),
       header: "Published on",
     },
     {

@@ -2,6 +2,7 @@
  * Display helpers for registry API data. Components render the API shapes
  * directly and use these for values that need formatting.
  */
+import { format, isValid, parseISO } from "date-fns";
 import type {
   Mapping,
   MappingSet,
@@ -14,9 +15,25 @@ export const EMPTY = "—";
 /** A value for display, or a dash when it's missing. */
 export const orDash = (value: string | null | undefined) => value || EMPTY;
 
-/** ISO timestamp → YYYY-MM-DD, or a dash for sets not yet published. */
+// Shown as e.g. "3 Dec 2026" and "3 Dec 2026 16:27", the activity log's style.
+const DATE_FORMAT = "d MMM yyyy";
+const DATE_TIME_FORMAT = "d MMM yyyy HH:mm";
+
+const formatIso = (value: string | null | undefined, pattern: string) => {
+  if (!value) return EMPTY;
+  // parseISO reads a bare date ("2026-12-03") as local midnight, so it
+  // never shifts to the previous day.
+  const date = parseISO(value);
+  return isValid(date) ? format(date, pattern) : value;
+};
+
+/** A date or timestamp as e.g. "3 Dec 2026", or a dash when missing. */
 export const formatDate = (value: string | null | undefined) =>
-  value ? value.slice(0, 10) : EMPTY;
+  formatIso(value, DATE_FORMAT);
+
+/** A timestamp as e.g. "3 Dec 2026 16:27", or a dash when missing. */
+export const formatDateTime = (value: string | null | undefined) =>
+  formatIso(value, DATE_TIME_FORMAT);
 
 /** The most readable name a term has. */
 export const termLabel = (term: Term) =>

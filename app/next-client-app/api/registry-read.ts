@@ -58,6 +58,22 @@ async function getPage<T>(
   }
 }
 
+/** The version a 410 Gone names: a withdrawn version's content was asked for. */
+export type WithdrawnVersionRef = { series: string; mapping_set: string };
+
+/**
+ * The withdrawn version behind an error, when the API refused a withdrawn
+ * version's mappings or file to a caller who can't manage it; else null.
+ */
+export function withdrawnVersionOf(error: unknown): WithdrawnVersionRef | null {
+  if (!(error instanceof ApiError) || error.status !== 410) return null;
+  const data = error.data as Partial<WithdrawnVersionRef> | undefined;
+  return typeof data?.series === "string" &&
+    typeof data?.mapping_set === "string"
+    ? { series: data.series, mapping_set: data.mapping_set }
+    : null;
+}
+
 /** A single resource, or null when the API says it doesn't exist (or isn't visible). */
 async function getOrNull<T>(url: string): Promise<T | null> {
   try {

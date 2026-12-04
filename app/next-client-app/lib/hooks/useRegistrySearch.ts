@@ -54,7 +54,13 @@ const UNAVAILABLE_MESSAGE =
 /** A failed search, with a message fit to show the user. */
 class RegistrySearchError extends Error {}
 
-export function useRegistrySearch(view: View = "mappings") {
+/** Every status, for listing the caller's own sets (drafts included). */
+const ALL_STATUSES = "DRAFT,PUBLISHED,WITHDRAWN";
+
+export function useRegistrySearch(
+  view: View = "mappings",
+  { canFilterMine = false }: { canFilterMine?: boolean } = {},
+) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -75,6 +81,10 @@ export function useRegistrySearch(view: View = "mappings") {
 
   // Mappings come from each set's latest version unless older ones are asked for.
   const includeOlderVersions = searchParams.get("versions") === "all";
+
+  // Only the caller's own mapping sets, in any status (signed-in users only).
+  const mine =
+    view === "sets" && canFilterMine && searchParams.get("mine") === "true";
 
   const ordering = toApiOrdering(searchParams.get("ordering"), view);
 
@@ -147,6 +157,7 @@ export function useRegistrySearch(view: View = "mappings") {
     pageSize,
     ordering,
     includeOlderVersions,
+    mine,
     attempt,
   });
 
@@ -160,6 +171,8 @@ export function useRegistrySearch(view: View = "mappings") {
       // Mapping sets list their latest version; mappings come from each
       // set's latest version unless older ones are asked for.
       latest: view === "sets" || !includeOlderVersions ? "true" : undefined,
+      // Published sets only, unless listing the caller's own.
+      ...(mine ? { mine: "true", status: ALL_STATUSES } : {}),
     };
     const load =
       view === "mappings"
@@ -223,6 +236,9 @@ export function useRegistrySearch(view: View = "mappings") {
   function changeIncludeOlderVersions(include: boolean) {
     pushUrl({ versions: include ? "all" : null, p: 1 });
   }
+  function changeMine(onlyMine: boolean) {
+    pushUrl({ mine: onlyMine ? "true" : null, p: 1 });
+  }
   function retry() {
     setAttempt((n) => n + 1);
   }
@@ -233,6 +249,7 @@ export function useRegistrySearch(view: View = "mappings") {
     page,
     pageSize,
     includeOlderVersions,
+    mine,
     isLoading,
     mappings,
     mappingSets,
@@ -242,6 +259,7 @@ export function useRegistrySearch(view: View = "mappings") {
     changeField,
     changeQuery,
     changeIncludeOlderVersions,
+    changeMine,
   };
 }
 

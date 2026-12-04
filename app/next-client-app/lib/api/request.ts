@@ -42,9 +42,11 @@ const request = async <T>(url: string, options: RequestOptions = {}) => {
 
   if (!response.ok) {
     let errorMessage = "An error occurred";
+    let errorData: unknown;
     if (contentType && contentType.includes("application/json")) {
       try {
         const errorResponse = await response.json();
+        errorData = errorResponse;
         if (Array.isArray(errorResponse)) {
           errorMessage = errorResponse.join(" * ");
         } else {
@@ -55,7 +57,7 @@ const request = async <T>(url: string, options: RequestOptions = {}) => {
         errorMessage = "Failed to parse error response";
       }
     }
-    throw new ApiError(errorMessage, response.status);
+    throw new ApiError(errorMessage, response.status, errorData);
   }
 
   if (options.download) {

@@ -6,6 +6,7 @@ import {
   getMappingSetVersion,
   getMappingSetVersionMappings,
   getRegistryMapping,
+  withdrawnVersionOf,
 } from "@/api/registry-read";
 import { MappingSetVersionDetails } from "@/components/registry/mapping-set-version-details";
 import {
@@ -64,6 +65,11 @@ export default async function RegistryMappingSetVersionPage({
         ? pageSize
         : DEFAULT_PAGE_SIZE,
       ordering: toApiOrdering(ordering, "mappings"),
+    }).catch((error) => {
+      // A withdrawn version's mappings are only for its managers: everyone
+      // else gets its tombstone.
+      if (withdrawnVersionOf(error)) return null;
+      throw error;
     }),
     fromMapping ? getRegistryMapping(fromMapping) : Promise.resolve(null),
   ]);
@@ -74,13 +80,20 @@ export default async function RegistryMappingSetVersionPage({
       ? candidate
       : undefined;
 
+  const latestId = latestPublishedId(series);
+
   return (
     <MappingSetVersionDetails
       mappingSet={version}
-      isLatest={latestPublishedId(series) === version.id}
+      isLatest={latestId === version.id}
+      latestVersion={
+        latestId && latestId !== version.id
+          ? series.versions.find((brief) => brief.id === latestId)
+          : undefined
+      }
       originMapping={originMapping}
-      mappingsPage={mappingsPage.results}
-      mappingsTotal={mappingsPage.count}
+      mappingsPage={mappingsPage?.results ?? null}
+      mappingsTotal={mappingsPage?.count ?? 0}
     />
   );
 }

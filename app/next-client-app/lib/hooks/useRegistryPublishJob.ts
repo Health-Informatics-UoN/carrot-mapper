@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
   getRegistryPublishVersions,
+  type PublishStatus,
   type RegistryPublishJob,
 } from "@/api/registry";
+import { mappingSetVersionHref } from "@/lib/registry/urls";
 
 const POLL_INTERVAL_MS = 5_000;
 
@@ -21,10 +24,15 @@ const isInFlight = (job: RegistryPublishJob) =>
  * is in flight, toasting its outcome once the import job finishes.
  *
  * Returns the in-flight job (null when idle) and `track`, which starts
- * tracking a job the user has just queued.
+ * tracking a job the user has just queued, with the status they asked for.
  */
 export function useRegistryPublishJob(scanReportId: string) {
+  const router = useRouter();
   const [job, setJob] = useState<RegistryPublishJob | null>(null);
+
+  // The status asked for when the job was queued here; unknown for a job
+  // picked up after a reload, as the API doesn't return it.
+  const requestedStatus = useRef<PublishStatus | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -60,8 +68,32 @@ export function useRegistryPublishJob(scanReportId: string) {
 
       if (latest?.import_job_id === jobId) {
         if (latest.status === "SUCCEEDED") {
+          const { series, mapping_set: mappingSetId } = latest;
+          const isDraft = requestedStatus.current === "DRAFT";
           toast.success(
-            `Version ${latest.set_version} published to the Registry.`,
+            isDraft
+              ? `Version ${latest.set_version} saved as a draft in the Registry.`
+              : requestedStatus.current === "PUBLISHED"
+                ? `Version ${latest.set_version} published to the Registry.`
+                : `Version ${latest.set_version} added to the Registry.`,
+            {
+              description: isDraft
+                ? "Review it, then publish it from its page in the Registry."
+                : undefined,
+              // Link to the new version once the import has created it.
+              ...(series && mappingSetId
+                ? {
+                    duration: 10_000,
+                    action: {
+                      label: "View",
+                      onClick: () =>
+                        router.push(
+                          mappingSetVersionHref(series, mappingSetId),
+                        ),
+                    },
+                  }
+                : {}),
+            },
           );
         } else {
           toast.error(`Publishing version ${latest.set_version} failed.`, {
@@ -80,7 +112,15 @@ export function useRegistryPublishJob(scanReportId: string) {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [jobId, scanReportId]);
+  }, [jobId, scanReportId, router]);
 
-  return { job, track: setJob };
+  const track = useCallback(
+    (queued: RegistryPublishJob, status: PublishStatus) => {
+      requestedStatus.current = status;
+      setJob(queued);
+    },
+    [],
+  );
+
+  return { job, track };
 }

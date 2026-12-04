@@ -16,6 +16,7 @@ import {
   athenaUrl,
   conceptId,
   formatDate,
+  formatDateTime,
   justificationLabel,
   orDash,
   predicateLabel,
@@ -171,7 +172,7 @@ export function MappingDetails({
             ["Author labels", mapping.author_labels.join("|")],
             ["Creator IDs", mapping.creator_ids.join("|")],
             ["Creator labels", mapping.creator_labels.join("|")],
-            ["Publication date", mapping.publication_date ?? ""],
+            ["Publication date", formatDate(mapping.publication_date)],
             ["Mapping source", mapping.mapping_source],
             ["Mapping provider", mapping.mapping_provider],
             ["Comment", mapping.comment],
@@ -250,7 +251,7 @@ export function MappingDetails({
             />
             <Detail
               label="Published on"
-              value={formatDate(mapping.mapping_set.published_at)}
+              value={formatDateTime(mapping.mapping_set.published_at)}
             />
             <Detail
               label="Mapping set ID"
