@@ -8,7 +8,7 @@ import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
-  publishScanReportToRegistry,
+  publishCarrotMappingsToRegistry,
   uploadSssomToRegistry,
   type PublishStatus,
   type PublishToRegistryPayload,
@@ -211,7 +211,7 @@ export function PublishToRegistryForm({
       accept_terms: values.acceptTerms,
       terms_version: REGISTRY_TERMS_VERSION,
     };
-    return publishScanReportToRegistry(reportId, payload);
+    return publishCarrotMappingsToRegistry(reportId, payload);
   };
 
   const handleSubmit = async (values: FormValues) => {

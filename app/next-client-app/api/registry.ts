@@ -70,7 +70,7 @@ export async function getRegistryPublishVersions(
   }
 }
 
-export async function publishScanReportToRegistry(
+export async function publishCarrotMappingsToRegistry(
   scanReportId: string,
   payload: PublishToRegistryPayload,
 ): Promise<
