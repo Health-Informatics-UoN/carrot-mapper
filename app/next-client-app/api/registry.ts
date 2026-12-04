@@ -96,11 +96,13 @@ export async function publishCarrotMappingsToRegistry(
 
 /* ---- SSSOM file uploads ---- */
 
-// Fields sent with an uploaded SSSOM file. An upload always creates a new
-// mapping set, so there is no release type: it is published as 1.0.0.
+// Fields sent with an uploaded SSSOM file. An upload creates a new mapping
+// set (published as 1.0.0, with the title and description given), or a new
+// version of an uploaded set (with the release type; the set keeps its title).
 export interface SssomUploadPayload {
   title: string;
   description: string;
+  release_type?: ReleaseType;
   license: string;
   status: PublishStatus;
   accept_terms: boolean;
@@ -109,11 +111,45 @@ export interface SssomUploadPayload {
 
 // TODO: Align with the Django SSSOM upload endpoints once they're built.
 const SSSOM_UPLOADS_URL = "v2/registry/sssom-uploads/";
+// A set's uploads: GET its versions (as for a Scan Report), POST a new version.
+const seriesSssomUploadsUrl = (seriesId: string) =>
+  `v2/registry/mapping-sets/${encodeURIComponent(seriesId)}/sssom-uploads/`;
 const importJobUrl = (importJobId: string) =>
   `v2/registry/import-jobs/${encodeURIComponent(importJobId)}/`;
 
+// An uploaded set's latest version and the version each release type would
+// publish, for uploading a new version of it.
+export async function getSssomUploadVersions(
+  seriesId: string,
+): Promise<
+  | { ok: true; versions: RegistryPublishVersions }
+  | { ok: false; message: string }
+> {
+  try {
+    const versions = await request<RegistryPublishVersions>(
+      seriesSssomUploadsUrl(seriesId),
+      { cache: "no-store" },
+    );
+    return { ok: true, versions };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401 || error.status === 403) {
+        return {
+          ok: false,
+          message: "You don't have permission to add versions to this set.",
+        };
+      }
+      if (error.message !== "An error occurred") {
+        return { ok: false, message: error.message };
+      }
+    }
+    return { ok: false, message: "Could not load the mapping set's versions." };
+  }
+}
+
 /**
- * Uploads an SSSOM file to the Registry as a new mapping set.
+ * Uploads an SSSOM file to the Registry: as a new mapping set, or, given
+ * the id of a set that was uploaded, as a new version of it.
  *
  * Takes FormData holding the file (in SSSOM_UPLOAD_FILE_FIELD) and the
  * SssomUploadPayload fields; the backend validates the file and queues an
@@ -121,6 +157,7 @@ const importJobUrl = (importJobId: string) =>
  */
 export async function uploadSssomToRegistry(
   formData: FormData,
+  seriesId?: string,
 ): Promise<
   { ok: true; job: RegistryPublishJob } | { ok: false; message: string }
 > {
@@ -130,13 +167,20 @@ export async function uploadSssomToRegistry(
   }
   try {
     // No Content-Type header: fetch sets the multipart boundary itself.
-    const job = await request<RegistryPublishJob>(SSSOM_UPLOADS_URL, {
+    const url = seriesId ? seriesSssomUploadsUrl(seriesId) : SSSOM_UPLOADS_URL;
+    const job = await request<RegistryPublishJob>(url, {
       method: "POST",
       body: formData,
     });
     return { ok: true, job };
   } catch (error) {
     if (error instanceof ApiError) {
+      if (error.status === 401 || error.status === 403) {
+        return {
+          ok: false,
+          message: "You don't have permission to add versions to this set.",
+        };
+      }
       if (error.status === 413) {
         return { ok: false, message: "The SSSOM file is too large." };
       }

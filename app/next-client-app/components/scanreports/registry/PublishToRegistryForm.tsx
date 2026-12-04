@@ -7,7 +7,6 @@ import * as Yup from "yup";
 import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
-  getRegistryPublishVersions,
   publishCarrotMappingsToRegistry,
   uploadSssomToRegistry,
   type PublishStatus,
@@ -41,7 +40,10 @@ import { RegistryStatusField } from "./RegistryStatusField";
 import { RegistryVersionField } from "./RegistryVersionField";
 import { Tooltips } from "@/components/core/Tooltips";
 import { mappingSetHref } from "@/lib/registry/urls";
-import type { RegistryPublishTarget } from "@/lib/hooks/useRegistryPublishJob";
+import {
+  getPublishVersions,
+  type RegistryPublishTarget,
+} from "@/lib/hooks/useRegistryPublishJob";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -66,14 +68,6 @@ interface FormValues {
 }
 
 const MAX_FILE_SIZE_MB = MAX_FILE_SIZE_BYTES / 1024 / 1024;
-
-// An SSSOM upload always creates a new mapping set, so it is a first publish.
-const SSSOM_UPLOAD_VERSIONS: RegistryPublishVersions = {
-  series_id: null,
-  latest_version: null,
-  next_versions: { major: "1.0.0", minor: "1.0.0", patch: "1.0.0" },
-  latest_job: null,
-};
 
 const hasSssomExtension = (name: string) =>
   SSSOM_UPLOAD_EXTENSIONS.some((extension) =>
@@ -141,27 +135,36 @@ export function PublishToRegistryForm({
   onPublished,
 }: Props) {
   const isUpload = target.type === "sssom-upload";
-  const scanReportId =
-    target.type === "carrot-direct-publish" ? target.scanReportId : null;
+  // The set a new version is uploaded to; it's the page the dialog is on.
+  const uploadSeriesId =
+    target.type === "sssom-upload" ? (target.seriesId ?? null) : null;
+  // A primitive dep, so a new target object each render doesn't refetch.
+  const targetType = target.type;
+  const parentId =
+    target.type === "carrot-direct-publish"
+      ? target.scanReportId
+      : uploadSeriesId;
 
   // Stores API errors returned during publication.
   const [submitError, setSubmitError] = useState("");
 
   // The set's latest version and the version each release type would publish.
-  // An upload is always a first publish, so there's nothing to fetch.
   const [versions, setVersions] = useState<RegistryPublishVersions | null>(
-    isUpload ? SSSOM_UPLOAD_VERSIONS : null,
+    null,
   );
-  const [versionsLoading, setVersionsLoading] = useState(!isUpload);
+  const [versionsLoading, setVersionsLoading] = useState(true);
   const [versionsError, setVersionsError] = useState("");
   const isFirstPublish = versions?.latest_version === null;
 
   // Fetch the versions when the form mounts.
   // Ignore responses after unmounting to avoid stale state updates.
   useEffect(() => {
-    if (scanReportId === null) return;
     let active = true;
-    getRegistryPublishVersions(scanReportId)
+    const current: RegistryPublishTarget =
+      targetType === "carrot-direct-publish"
+        ? { type: targetType, scanReportId: parentId ?? "" }
+        : { type: targetType, seriesId: parentId ?? undefined };
+    getPublishVersions(current)
       .then((result) => {
         if (!active) return;
         if (result.ok) setVersions(result.versions);
@@ -177,13 +180,17 @@ export function PublishToRegistryForm({
     return () => {
       active = false;
     };
-  }, [scanReportId]);
+  }, [targetType, parentId]);
 
   // Upload the SSSOM file with its metadata; resolves to the queued job.
   const submitUpload = (values: FormValues) => {
+    // A new version keeps the set's title and description.
     const fields: SssomUploadPayload = {
-      title: values.title.trim(),
-      description: values.description.trim(),
+      title: isFirstPublish ? values.title.trim() : "",
+      description: isFirstPublish ? values.description.trim() : "",
+      ...(isFirstPublish
+        ? {}
+        : { release_type: values.releaseType || "major" }),
       license: values.license,
       status: values.status,
       accept_terms: values.acceptTerms,
@@ -194,7 +201,7 @@ export function PublishToRegistryForm({
     for (const [key, value] of Object.entries(fields)) {
       formData.append(key, String(value));
     }
-    return uploadSssomToRegistry(formData);
+    return uploadSssomToRegistry(formData, uploadSeriesId ?? undefined);
   };
 
   // Publish the Scan Report's mappings; resolves to the queued job.
@@ -219,9 +226,9 @@ export function PublishToRegistryForm({
 
     try {
       const result =
-        scanReportId === null
-          ? await submitUpload(values)
-          : await submitScanReport(scanReportId, values);
+        target.type === "carrot-direct-publish"
+          ? await submitScanReport(target.scanReportId, values)
+          : await submitUpload(values);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -281,53 +288,55 @@ export function PublishToRegistryForm({
             </Alert>
           )}
 
+          {/* Required SSSOM file, for uploads: a new set or a new version. */}
+          {isUpload && (
+            <section className="border-b border-border pb-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="registry-sssom-file">
+                    SSSOM file <RequiredIndicator />
+                  </Label>
+                  <Tooltips
+                    content={`A mapping set in SSSOM TSV format, with its metadata in the YAML header. Max ${MAX_FILE_SIZE_MB}MB.`}
+                    link="https://mapping-commons.github.io/sssom/spec-formats-tsv/"
+                    side="right"
+                  />
+                </div>
+                <Input
+                  id="registry-sssom-file"
+                  name="file"
+                  type="file"
+                  accept={SSSOM_UPLOAD_ACCEPT}
+                  onChange={(event) => {
+                    setFieldValue(
+                      "file",
+                      event.currentTarget.files?.[0] ?? null,
+                    );
+                  }}
+                  onBlur={handleBlur}
+                  aria-required="true"
+                  aria-invalid={!!(touched.file && errors.file)}
+                  aria-describedby={
+                    touched.file && errors.file
+                      ? "registry-sssom-file-error"
+                      : undefined
+                  }
+                />
+                {touched.file && errors.file && (
+                  <p
+                    id="registry-sssom-file-error"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.file}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
           {/* Mapping set title and description - only required for the first publish. */}
           {isFirstPublish && (
             <section className="space-y-4 border-b border-border pb-3">
-              {/* Required SSSOM file, for uploads. */}
-              {isUpload && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="registry-sssom-file">
-                      SSSOM file <RequiredIndicator />
-                    </Label>
-                    <Tooltips
-                      content={`A mapping set in SSSOM TSV format, with its metadata in the YAML header. Max ${MAX_FILE_SIZE_MB}MB.`}
-                      link="https://mapping-commons.github.io/sssom/spec-formats-tsv/"
-                      side="right"
-                    />
-                  </div>
-                  <Input
-                    id="registry-sssom-file"
-                    name="file"
-                    type="file"
-                    accept={SSSOM_UPLOAD_ACCEPT}
-                    onChange={(event) => {
-                      setFieldValue(
-                        "file",
-                        event.currentTarget.files?.[0] ?? null,
-                      );
-                    }}
-                    onBlur={handleBlur}
-                    aria-required="true"
-                    aria-invalid={!!(touched.file && errors.file)}
-                    aria-describedby={
-                      touched.file && errors.file
-                        ? "registry-sssom-file-error"
-                        : undefined
-                    }
-                  />
-                  {touched.file && errors.file && (
-                    <p
-                      id="registry-sssom-file-error"
-                      className="text-xs text-destructive"
-                    >
-                      {errors.file}
-                    </p>
-                  )}
-                </div>
-              )}
-
               {/* Required mapping set title. */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
@@ -383,7 +392,8 @@ export function PublishToRegistryForm({
           )}
 
           {/* Link to the already published mapping set's versions. */}
-          {!isFirstPublish && versions?.series_id && (
+          {/* Not for a set's own page, where uploads of new versions start. */}
+          {!isFirstPublish && versions?.series_id && !uploadSeriesId && (
             <p className="border-b border-border pb-3 text-sm text-muted-foreground">
               This mapping set is already in the Registry.{" "}
               <Link

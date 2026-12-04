@@ -20,10 +20,13 @@ import { PublishToRegistryDialog } from "../scanreports/registry/PublishToRegist
 export function MappingSetSeriesDetails({
   series,
   versions,
+  canUploadVersion,
 }: {
   series: MappingSetSeries;
   /** The series' versions with full details, newest first. */
   versions: MappingSet[];
+  /** Whether the caller may upload a new version of this (uploaded) set. */
+  canUploadVersion: boolean;
 }) {
   const latestId = latestPublishedId(series);
   const latest = versions.find((version) => version.id === latestId);
@@ -86,8 +89,14 @@ export function MappingSetSeriesDetails({
                 side="top"
               />
             ) : (
-              // If the mapping set does not have a source scan report, show the publish to registry dialog to publish the new version if users want to.
-              <PublishToRegistryDialog type="sssom-upload" />
+              // A set uploaded from an SSSOM file gets new versions by
+              // uploading another file, for those who may manage it.
+              canUploadVersion && (
+                <PublishToRegistryDialog
+                  type="sssom-upload"
+                  seriesId={series.id}
+                />
+              )
             )}
           </div>
 

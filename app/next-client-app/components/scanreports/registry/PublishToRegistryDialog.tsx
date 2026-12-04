@@ -17,21 +17,22 @@ import { cn } from "@/lib/utils";
 
 /* ---- Interface ---- */
 
-// Publish a Scan Report's mappings, or upload an SSSOM file from elsewhere.
+// Publish a Scan Report's mappings, or upload an SSSOM file from elsewhere:
+// as a new set, or (with `seriesId`) as a new version of an uploaded set.
 type Props =
   | {
       type: "carrot-direct-publish";
       scanReportId: string;
       scanReportName: string;
     }
-  | { type: "sssom-upload" };
+  | { type: "sssom-upload"; seriesId?: string };
 
 /**
  * Dialog for publishing a mapping set to the Registry.
  *
  * From a Scan Report, displays its details and publishes its mappings; from
  * the Registry, uploads an SSSOM file made outside Carrot as a new mapping
- * set. Both render the publishing form for the mapping set metadata.
+ * set, or as a new version of a set that was uploaded. Both render the publishing form for the mapping set metadata.
  */
 
 export function PublishToRegistryDialog(props: Props) {
@@ -43,9 +44,17 @@ export function PublishToRegistryDialog(props: Props) {
   const { job: publishingJob, track } = useRegistryPublishJob(props);
 
   const isUpload = props.type === "sssom-upload";
-  const title = isUpload
-    ? "Upload SSSOM Mappings to Registry"
-    : "Publish Mappings to Registry";
+  const isNewVersionUpload = props.type === "sssom-upload" && !!props.seriesId;
+  const title = isNewVersionUpload
+    ? "Upload a New Version to Registry"
+    : isUpload
+      ? "Upload SSSOM Mappings to Registry"
+      : "Publish Mappings to Registry";
+  const triggerLabel = isNewVersionUpload
+    ? "Upload New Version"
+    : isUpload
+      ? "Upload SSSOM Mappings"
+      : "Publish Mappings to Registry";
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -70,9 +79,7 @@ export function PublishToRegistryDialog(props: Props) {
           ) : (
             <>
               <CloudUpload className="size-4" />
-              {isUpload
-                ? "Upload SSSOM Mappings"
-                : "Publish Mappings to Registry"}
+              {triggerLabel}
             </>
           )}
         </Button>
@@ -91,7 +98,14 @@ export function PublishToRegistryDialog(props: Props) {
           <DialogTitle>{title}</DialogTitle>
 
           <DialogDescription className="break-words pt-2 text-sm">
-            {props.type === "sssom-upload" ? (
+            {isNewVersionUpload ? (
+              <>
+                Upload an SSSOM file as a new version of this mapping set.{" "}
+                <span className="font-bold">
+                  Its earlier versions stay in the Registry.
+                </span>
+              </>
+            ) : props.type === "sssom-upload" ? (
               <>
                 Upload an SSSOM file made outside Carrot to the Carrot Mapping
                 Registry.{" "}

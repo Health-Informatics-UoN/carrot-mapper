@@ -7,32 +7,58 @@ import { toast } from "sonner";
 import {
   getRegistryImportJob,
   getRegistryPublishVersions,
+  getSssomUploadVersions,
   type PublishStatus,
   type RegistryPublishJob,
+  type RegistryPublishVersions,
 } from "@/api/registry";
 import { mappingSetVersionHref } from "@/lib/registry/urls";
-
-const POLL_INTERVAL_MS = 5_000;
+import {
+  IN_FLIGHT_STATUS_POLL_INTERVAL_MS,
+  NEW_SET_VERSIONS,
+} from "@/constants/mapping-registry";
 
 const isInFlight = (job: RegistryPublishJob) =>
   job.status === "PENDING" || job.status === "RUNNING";
 
-/** Where mappings are published to the Registry from. */
+/**
+ * Where mappings are published to the Registry from: a Scan Report, or an
+ * uploaded SSSOM file, either as a new set or (with `seriesId`) as a new
+ * version of a set that was uploaded.
+ */
 export type RegistryPublishTarget =
   | { type: "carrot-direct-publish"; scanReportId: string }
-  | { type: "sssom-upload" };
+  | { type: "sssom-upload"; seriesId?: string };
+
+/**
+ * The target's latest version and the version each release type would
+ * publish. A new set uploaded from an SSSOM file has none, so it needs no
+ * request.
+ */
+export async function getPublishVersions(
+  target: RegistryPublishTarget,
+): Promise<
+  | { ok: true; versions: RegistryPublishVersions }
+  | { ok: false; message: string }
+> {
+  if (target.type === "carrot-direct-publish") {
+    return getRegistryPublishVersions(target.scanReportId);
+  }
+  if (target.seriesId) return getSssomUploadVersions(target.seriesId);
+  return { ok: true, versions: NEW_SET_VERSIONS };
+}
 
 /**
  * The target's latest import job: the in-flight one, else the one that
- * finished last. A Scan Report's comes from its publish versions; an SSSOM
- * upload has no parent, so it's fetched by the id of the job being tracked.
+ * finished last. A Scan Report's or a set's comes from its publish versions;
+ * a new set has no parent yet, so it's fetched by the tracked job's id.
  */
 async function fetchLatestJob(
   target: RegistryPublishTarget,
   trackedJobId: string | null,
 ): Promise<RegistryPublishJob | null> {
-  if (target.type === "carrot-direct-publish") {
-    const result = await getRegistryPublishVersions(target.scanReportId);
+  if (target.type === "carrot-direct-publish" || target.seriesId) {
+    const result = await getPublishVersions(target);
     return result.ok ? result.versions.latest_job : null;
   }
   if (!trackedJobId) return null;
@@ -40,12 +66,25 @@ async function fetchLatestJob(
   return result.ok ? result.job : null;
 }
 
+// Rebuilds a target from the primitives effects depend on.
+const toTarget = (
+  type: RegistryPublishTarget["type"],
+  parentId: string | null,
+): RegistryPublishTarget =>
+  type === "carrot-direct-publish"
+    ? { type, scanReportId: parentId ?? "" }
+    : { type, seriesId: parentId ?? undefined };
+
+// Whether a target's in-flight publish can be found without its job id.
+const hasParent = (target: RegistryPublishTarget) =>
+  target.type === "carrot-direct-publish" || !!target.seriesId;
+
 /**
  * Tracks an in-flight publish to the Registry, from a Scan Report or an
  * uploaded SSSOM file.
  *
- * For a Scan Report, picks up a publish that is already in flight when the
- * page loads (e.g. after a reload, or one started in another tab). Polls
+ * For a Scan Report or an existing set, picks up a publish that is already
+ * in flight when the page loads (e.g. after a reload, or one started in another tab). Polls
  * while a publish is in flight, toasting its outcome once the import job
  * finishes.
  *
@@ -60,16 +99,18 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
   // picked up after a reload, as the API doesn't return it.
   const requestedStatus = useRef<PublishStatus | null>(null);
 
-  // A primitive dep, so a new target object each render doesn't re-run
-  // effects; null for an SSSOM upload.
-  const scanReportId =
-    target.type === "carrot-direct-publish" ? target.scanReportId : null;
+  // Primitive deps, so a new target object each render doesn't re-run effects.
+  const targetType = target.type;
+  const parentId =
+    target.type === "carrot-direct-publish"
+      ? target.scanReportId
+      : (target.seriesId ?? null);
 
   useEffect(() => {
-    // Only a Scan Report's in-flight publish can be found without its job id.
-    if (scanReportId === null) return;
+    const current = toTarget(targetType, parentId);
+    if (!hasParent(current)) return;
     let active = true;
-    fetchLatestJob({ type: "carrot-direct-publish", scanReportId }, null)
+    fetchLatestJob(current, null)
       .then((latest) => {
         if (active && latest && isInFlight(latest)) setJob(latest);
       })
@@ -77,17 +118,14 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
     return () => {
       active = false;
     };
-  }, [scanReportId]);
+  }, [targetType, parentId]);
 
   const jobId = job?.import_job_id;
 
   useEffect(() => {
     if (!jobId) return;
     let active = true;
-    const pollTarget: RegistryPublishTarget =
-      scanReportId !== null
-        ? { type: "carrot-direct-publish", scanReportId }
-        : { type: "sssom-upload" };
+    const pollTarget = toTarget(targetType, parentId);
 
     const poll = async () => {
       if (document.hidden) return;
@@ -129,6 +167,8 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
                 : {}),
             },
           );
+          // Re-render server data, e.g. a set's versions table, to show it.
+          router.refresh();
         } else {
           toast.error(`Publishing version ${latest.set_version} failed.`, {
             description: "Check your notifications for details.",
@@ -138,7 +178,7 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
       setJob(null);
     };
 
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
+    const interval = setInterval(poll, IN_FLIGHT_STATUS_POLL_INTERVAL_MS);
     document.addEventListener("visibilitychange", poll);
 
     return () => {
@@ -146,7 +186,7 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [jobId, scanReportId, router]);
+  }, [jobId, targetType, parentId, router]);
 
   const track = useCallback(
     (queued: RegistryPublishJob, status: PublishStatus) => {
