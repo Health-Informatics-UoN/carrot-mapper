@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Home } from "lucide-react";
+import { ArrowRight, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import {
@@ -13,6 +13,9 @@ import type { MappingSet, MappingSetSeries } from "@/types/mapping-registry";
 import { Detail } from "./detail";
 import { BackToResultsLink } from "./back-to-results-link";
 import { MappingSetVersionsTable } from "./mapping-set-versions-table";
+import { Tooltips } from "../core/Tooltips";
+import { cn } from "@/lib/utils";
+import { PublishToRegistryDialog } from "../scanreports/registry/PublishToRegistryDialog";
 
 export function MappingSetSeriesDetails({
   series,
@@ -40,7 +43,17 @@ export function MappingSetSeriesDetails({
         </Link>
       </div>
       <div className="space-y-5">
-        <h2 className="text-lg font-semibold">Mapping set details</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Mapping set details</h2>
+          {series.source_scan_report && (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/scanreports/${series.source_scan_report}`}>
+                Source scan report in Mapper
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+          )}
+        </div>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Detail label="Title" value={described?.title ?? series.set_uri} />
           {described?.description ? (
@@ -59,7 +72,25 @@ export function MappingSetSeriesDetails({
         </dl>
 
         <div className="border-t pt-5">
-          <h2 className="mb-3 text-lg font-semibold">Versions</h2>
+          <div
+            className={cn(
+              "flex items-center",
+              series.source_scan_report ? "gap-1" : "justify-between",
+            )}
+          >
+            <h2 className="text-lg font-semibold">Versions</h2>
+            {/* If the mapping set has a source scan report, show a tooltip explaining that the versions are the ones that were published to the Registry. */}
+            {series.source_scan_report ? (
+              <Tooltips
+                content="This is the list of versions of this mapping set. Go to the source scan report in Mapper to see the mapping rules that were used to create this mapping set or to publish a new version."
+                side="top"
+              />
+            ) : (
+              // If the mapping set does not have a source scan report, show the publish to registry dialog to publish the new version if users want to.
+              <PublishToRegistryDialog type="sssom-upload" />
+            )}
+          </div>
+
           <MappingSetVersionsTable
             versions={versions}
             latestVersionId={latestId}
