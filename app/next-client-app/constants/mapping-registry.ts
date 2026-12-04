@@ -113,3 +113,9 @@ export const LICENSE_SUMMARIES: Record<string, string> = {
 };
 
 export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";
+
+// SSSOM files accepted for upload to the Registry, and the multipart form
+// field the file is sent in. Keep in sync with the Django SSSOM upload view.
+export const SSSOM_UPLOAD_ACCEPT = ".sssom.tsv,text/tab-separated-values";
+export const SSSOM_UPLOAD_EXTENSIONS = [".sssom.tsv"];
+export const SSSOM_UPLOAD_FILE_FIELD = "file";
