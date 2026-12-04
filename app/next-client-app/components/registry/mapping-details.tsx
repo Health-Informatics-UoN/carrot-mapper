@@ -6,6 +6,7 @@ import {
   CircleDot,
   ExternalLink,
   Home,
+  Layers,
   Link as LinkIcon,
   Target,
 } from "lucide-react";
@@ -221,7 +222,10 @@ export function MappingDetails({
 
         <div className="border-t pt-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-semibold">Mapping set</h2>
+            <div className="flex items-center gap-2">
+              <Layers className="size-4" />
+              <h2 className="text-lg font-semibold">Mapping set</h2>
+            </div>
             <Button asChild variant="outline">
               <Link
                 href={
