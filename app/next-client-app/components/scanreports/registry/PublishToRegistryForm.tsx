@@ -7,13 +7,14 @@ import * as Yup from "yup";
 import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
-  getRegistryPublishVersions,
-  publishScanReportToRegistry,
+  publishCarrotMappingsToRegistry,
+  uploadSssomToRegistry,
   type PublishStatus,
   type PublishToRegistryPayload,
   type RegistryPublishJob,
   type RegistryPublishVersions,
   type ReleaseType,
+  type SssomUploadPayload,
 } from "@/api/registry";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,10 +24,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { Textarea } from "@/components/ui/textarea";
+import { MAX_FILE_SIZE_BYTES } from "@/constants";
 import {
   DEFAULT_PUBLISH_LICENSE,
   REGISTRY_TERMS_PATH,
   REGISTRY_TERMS_VERSION,
+  SSSOM_UPLOAD_ACCEPT,
+  SSSOM_UPLOAD_EXTENSIONS,
+  SSSOM_UPLOAD_FILE_FIELD,
 } from "@/constants/mapping-registry";
 import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
@@ -35,12 +40,16 @@ import { RegistryStatusField } from "./RegistryStatusField";
 import { RegistryVersionField } from "./RegistryVersionField";
 import { Tooltips } from "@/components/core/Tooltips";
 import { mappingSetHref } from "@/lib/registry/urls";
+import {
+  getPublishVersions,
+  type RegistryPublishTarget,
+} from "@/lib/hooks/useRegistryPublishJob";
 
 /* ---- Interfaces & Constants ---- */
 
-// Props required to associate the publication with a Scan Report.
+// Props for what is published: a Scan Report's mappings or an SSSOM file.
 interface Props {
-  scanReportId: string;
+  target: RegistryPublishTarget;
   onCancel: () => void;
   onPublished: (job: RegistryPublishJob, status: PublishStatus) => void;
 }
@@ -54,13 +63,38 @@ interface FormValues {
   license: string;
   status: PublishStatus;
   acceptTerms: boolean;
+  // The SSSOM file to upload; only used for SSSOM uploads.
+  file: File | null;
 }
+
+const MAX_FILE_SIZE_MB = MAX_FILE_SIZE_BYTES / 1024 / 1024;
+
+const hasSssomExtension = (name: string) =>
+  SSSOM_UPLOAD_EXTENSIONS.some((extension) =>
+    name.toLowerCase().endsWith(extension),
+  );
 
 // Yup schema for validating required fields and input length.
 // The first publish is always 1.0.0, so a release type is only needed after it.
 // The title is only entered on the first publish; new versions keep the set's title.
-const buildValidationSchema = (isNewVersion: boolean) =>
+// An SSSOM upload also needs a file within the size limit.
+const buildValidationSchema = (isNewVersion: boolean, isUpload: boolean) =>
   Yup.object({
+    file: isUpload
+      ? Yup.mixed<File>()
+          .nullable()
+          .required("Choose an SSSOM file to upload.")
+          .test(
+            "fileType",
+            `The file must be an SSSOM TSV file (${SSSOM_UPLOAD_EXTENSIONS.join(", ")}).`,
+            (file) => !file || hasSssomExtension(file.name),
+          )
+          .test(
+            "fileSize",
+            `The file must be ${MAX_FILE_SIZE_MB}MB or smaller.`,
+            (file) => !file || file.size <= MAX_FILE_SIZE_BYTES,
+          )
+      : Yup.mixed().nullable(),
     title: isNewVersion
       ? Yup.string()
       : Yup.string()
@@ -89,16 +123,28 @@ const publishVersion = (
 };
 
 /**
- * Form for publishing a Scan Report's mapping set to the Registry.
+ * Form for publishing a mapping set to the Registry, from a Scan Report or
+ * an uploaded SSSOM file.
  *
  * Collects mapping set metadata, validates user input using Formik and Yup,
  * and submits the publication request to the Registry backend API.
  */
 export function PublishToRegistryForm({
-  scanReportId,
+  target,
   onCancel,
   onPublished,
 }: Props) {
+  const isUpload = target.type === "sssom-upload";
+  // The set a new version is uploaded to; it's the page the dialog is on.
+  const uploadSeriesId =
+    target.type === "sssom-upload" ? (target.seriesId ?? null) : null;
+  // A primitive dep, so a new target object each render doesn't refetch.
+  const targetType = target.type;
+  const parentId =
+    target.type === "carrot-direct-publish"
+      ? target.scanReportId
+      : uploadSeriesId;
+
   // Stores API errors returned during publication.
   const [submitError, setSubmitError] = useState("");
 
@@ -114,7 +160,11 @@ export function PublishToRegistryForm({
   // Ignore responses after unmounting to avoid stale state updates.
   useEffect(() => {
     let active = true;
-    getRegistryPublishVersions(scanReportId)
+    const current: RegistryPublishTarget =
+      targetType === "carrot-direct-publish"
+        ? { type: targetType, scanReportId: parentId ?? "" }
+        : { type: targetType, seriesId: parentId ?? undefined };
+    getPublishVersions(current)
       .then((result) => {
         if (!active) return;
         if (result.ok) setVersions(result.versions);
@@ -130,11 +180,32 @@ export function PublishToRegistryForm({
     return () => {
       active = false;
     };
-  }, [scanReportId]);
+  }, [targetType, parentId]);
 
-  const handleSubmit = async (values: FormValues) => {
-    setSubmitError("");
+  // Upload the SSSOM file with its metadata; resolves to the queued job.
+  const submitUpload = (values: FormValues) => {
+    // A new version keeps the set's title and description.
+    const fields: SssomUploadPayload = {
+      title: isFirstPublish ? values.title.trim() : "",
+      description: isFirstPublish ? values.description.trim() : "",
+      ...(isFirstPublish
+        ? {}
+        : { release_type: values.releaseType || "major" }),
+      license: values.license,
+      status: values.status,
+      accept_terms: values.acceptTerms,
+      terms_version: REGISTRY_TERMS_VERSION,
+    };
+    const formData = new FormData();
+    if (values.file) formData.append(SSSOM_UPLOAD_FILE_FIELD, values.file);
+    for (const [key, value] of Object.entries(fields)) {
+      formData.append(key, String(value));
+    }
+    return uploadSssomToRegistry(formData, uploadSeriesId ?? undefined);
+  };
 
+  // Publish the Scan Report's mappings; resolves to the queued job.
+  const submitScanReport = (reportId: string, values: FormValues) => {
     // Map form values to the backend's expected request structure.
     // Any release type gives 1.0.0 for the first publish.
     const payload: PublishToRegistryPayload = {
@@ -147,9 +218,17 @@ export function PublishToRegistryForm({
       accept_terms: values.acceptTerms,
       terms_version: REGISTRY_TERMS_VERSION,
     };
+    return publishCarrotMappingsToRegistry(reportId, payload);
+  };
+
+  const handleSubmit = async (values: FormValues) => {
+    setSubmitError("");
 
     try {
-      const result = await publishScanReportToRegistry(scanReportId, payload);
+      const result =
+        target.type === "carrot-direct-publish"
+          ? await submitScanReport(target.scanReportId, values)
+          : await submitUpload(values);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -183,8 +262,9 @@ export function PublishToRegistryForm({
         license: DEFAULT_PUBLISH_LICENSE,
         acceptTerms: false,
         status: "PUBLISHED",
+        file: null,
       }}
-      validationSchema={buildValidationSchema(!isFirstPublish)}
+      validationSchema={buildValidationSchema(!isFirstPublish, isUpload)}
       onSubmit={handleSubmit}
     >
       {({
@@ -206,6 +286,52 @@ export function PublishToRegistryForm({
                 {submitError || versionsError}
               </AlertDescription>
             </Alert>
+          )}
+
+          {/* Required SSSOM file, for uploads: a new set or a new version. */}
+          {isUpload && (
+            <section className="border-b border-border pb-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="registry-sssom-file">
+                    SSSOM file <RequiredIndicator />
+                  </Label>
+                  <Tooltips
+                    content={`A mapping set in SSSOM TSV format, with its metadata in the YAML header. Max ${MAX_FILE_SIZE_MB}MB.`}
+                    link="https://mapping-commons.github.io/sssom/spec-formats-tsv/"
+                    side="right"
+                  />
+                </div>
+                <Input
+                  id="registry-sssom-file"
+                  name="file"
+                  type="file"
+                  accept={SSSOM_UPLOAD_ACCEPT}
+                  onChange={(event) => {
+                    setFieldValue(
+                      "file",
+                      event.currentTarget.files?.[0] ?? null,
+                    );
+                  }}
+                  onBlur={handleBlur}
+                  aria-required="true"
+                  aria-invalid={!!(touched.file && errors.file)}
+                  aria-describedby={
+                    touched.file && errors.file
+                      ? "registry-sssom-file-error"
+                      : undefined
+                  }
+                />
+                {touched.file && errors.file && (
+                  <p
+                    id="registry-sssom-file-error"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.file}
+                  </p>
+                )}
+              </div>
+            </section>
           )}
 
           {/* Mapping set title and description - only required for the first publish. */}
@@ -266,7 +392,8 @@ export function PublishToRegistryForm({
           )}
 
           {/* Link to the already published mapping set's versions. */}
-          {!isFirstPublish && versions?.series_id && (
+          {/* Not for a set's own page, where uploads of new versions start. */}
+          {!isFirstPublish && versions?.series_id && !uploadSeriesId && (
             <p className="border-b border-border pb-3 text-sm text-muted-foreground">
               This mapping set is already in the Registry.{" "}
               <Link
@@ -299,12 +426,15 @@ export function PublishToRegistryForm({
                 setFieldValue("releaseType", value);
               }}
             />
-            <RegistryOrcidFields
-              includeAuthorOrcidIds={values.includeAuthorOrcidIds}
-              onIncludeChange={(value) => {
-                setFieldValue("includeAuthorOrcidIds", value);
-              }}
-            />
+            {/* An uploaded file's authors come from its own metadata. */}
+            {!isUpload && (
+              <RegistryOrcidFields
+                includeAuthorOrcidIds={values.includeAuthorOrcidIds}
+                onIncludeChange={(value) => {
+                  setFieldValue("includeAuthorOrcidIds", value);
+                }}
+              />
+            )}
             <RegistryLicenseField
               license={values.license}
               validationError={touched.license ? errors.license : undefined}
@@ -356,14 +486,14 @@ export function PublishToRegistryForm({
                   I confirm that I have the right to share these mappings under
                   the selected licence, including any content from licensed
                   vocabularies. I understand the implications of publishing and
-                  agree to the {/* New tab, so the form isn't lost. */}
+                  agree to the{" "}
                   <a
                     href={REGISTRY_TERMS_PATH}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-medium underline"
                   >
-                    Registry Terms ↗
+                    Registry Terms
                     <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                   . <RequiredIndicator />
@@ -404,8 +534,12 @@ export function PublishToRegistryForm({
                   ? "Saving draft..."
                   : "Save as draft"
                 : isSubmitting
-                  ? "Publishing..."
-                  : "Publish"}
+                  ? isUpload
+                    ? "Uploading..."
+                    : "Publishing..."
+                  : isUpload
+                    ? "Upload and publish"
+                    : "Publish"}
             </Button>
           </DialogFooter>
         </form>

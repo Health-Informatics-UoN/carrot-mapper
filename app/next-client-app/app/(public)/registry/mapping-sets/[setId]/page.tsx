@@ -7,6 +7,7 @@ import {
 } from "@/api/registry-read";
 import { MappingSetSeriesDetails } from "@/components/registry/mapping-set-series-details";
 import { describingVersion, orderVersions } from "@/lib/registry/format";
+import { canUploadVersion } from "@/lib/registry/helper";
 
 // Shared by generateMetadata and the page within one request.
 const loadSeries = cache(async (setId: string) => {
@@ -46,6 +47,7 @@ export default async function RegistryMappingSetDetailPage({
     <MappingSetSeriesDetails
       series={loaded.series}
       versions={loaded.versions}
+      canUploadVersion={await canUploadVersion(loaded.series, loaded.versions)}
     />
   );
 }

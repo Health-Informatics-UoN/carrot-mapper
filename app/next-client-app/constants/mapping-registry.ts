@@ -4,6 +4,7 @@ import type {
   SearchFieldOption,
   View,
 } from "../types/mapping-registry";
+import { RegistryPublishVersions } from "@/api/registry";
 
 // Only fields the registry API can search or filter on; `value` is the API filter
 // and `match` must mirror its lookup in app/api/registry/filters.py.
@@ -113,3 +114,18 @@ export const LICENSE_SUMMARIES: Record<string, string> = {
 };
 
 export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";
+
+// SSSOM files accepted for upload to the Registry, and the multipart form
+// field the file is sent in. Keep in sync with the Django SSSOM upload view.
+export const SSSOM_UPLOAD_ACCEPT = ".sssom.tsv,text/tab-separated-values";
+export const SSSOM_UPLOAD_EXTENSIONS = [".sssom.tsv"];
+export const SSSOM_UPLOAD_FILE_FIELD = "file";
+
+// A new set uploaded from an SSSOM file is always a first publish.
+export const NEW_SET_VERSIONS: RegistryPublishVersions = {
+  series_id: null,
+  latest_version: null,
+  next_versions: { major: "1.0.0", minor: "1.0.0", patch: "1.0.0" },
+  latest_job: null,
+};
+export const IN_FLIGHT_STATUS_POLL_INTERVAL_MS = 5_000;
