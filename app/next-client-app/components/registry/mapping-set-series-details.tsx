@@ -5,7 +5,7 @@ import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
 import {
   EMPTY,
   describingVersion,
-  formatDate,
+  formatDateTime,
   latestPublishedId,
   orDash,
 } from "@/lib/registry/format";
@@ -54,7 +54,7 @@ export function MappingSetSeriesDetails({
           <Detail label="Versions" value={String(versions.length)} />
           <Detail
             label="Last published on"
-            value={formatDate(latest?.published_at)}
+            value={formatDateTime(latest?.published_at)}
           />
         </dl>
 

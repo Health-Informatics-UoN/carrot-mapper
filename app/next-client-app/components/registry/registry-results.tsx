@@ -26,6 +26,11 @@ type RegistryResultsProps = {
   /** Whether mappings from older mapping set versions are listed too. */
   includeOlderVersions: boolean;
   onIncludeOlderVersionsChange: (include: boolean) => void;
+  /** Whether to offer the "my mapping sets" toggle (signed-in, sets view). */
+  showMineToggle?: boolean;
+  /** Whether only the caller's own mapping sets are listed. */
+  mine?: boolean;
+  onMineChange?: (mine: boolean) => void;
   onBrowse: (view: View) => void;
 };
 
@@ -40,6 +45,9 @@ export function RegistryResults({
   onRetry,
   includeOlderVersions,
   onIncludeOlderVersionsChange,
+  showMineToggle = false,
+  mine = false,
+  onMineChange,
   onBrowse,
 }: RegistryResultsProps) {
   const mappingColumns = useMemo(() => getMappingColumns(), []);
@@ -47,7 +55,11 @@ export function RegistryResults({
 
   const trimmedQuery = query.trim();
   const isMappings = view === "mappings";
-  const noun = isMappings ? "published mapping" : "published mapping set";
+  const noun = isMappings
+    ? "published mapping"
+    : mine
+      ? "mapping set"
+      : "published mapping set";
 
   return (
     <section
@@ -72,6 +84,9 @@ export function RegistryResults({
               {isMappings && !isLoading && !error && !includeOlderVersions
                 ? " in the latest set versions"
                 : ""}
+              {mine && !isLoading && !error
+                ? " that you published or own, including drafts and withdrawn"
+                : ""}
             </p>
           </div>
           <div>
@@ -94,6 +109,18 @@ export function RegistryResults({
             />
             <Label htmlFor="include-older-versions" className="text-sm">
               Include older set versions
+            </Label>
+          </div>
+        )}
+        {showMineToggle && (
+          <div className="flex items-center gap-2">
+            <Switch
+              id="only-my-mapping-sets"
+              checked={mine}
+              onCheckedChange={onMineChange}
+            />
+            <Label htmlFor="only-my-mapping-sets" className="text-sm">
+              My mapping sets
             </Label>
           </div>
         )}
@@ -133,6 +160,22 @@ export function RegistryResults({
             />
           )}
         </>
+      ) : mine && !trimmedQuery ? (
+        <div className="rounded-lg border border-dashed px-6 py-12 text-center">
+          <Search className="mx-auto mb-3 size-9 text-muted-foreground" />
+          <h3 className="font-semibold">You have no mapping sets yet</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Publish a scan report&apos;s mappings from its page to add a mapping
+            set to the Registry.
+          </p>
+          <Button
+            className="mt-4"
+            variant="outline"
+            onClick={() => onMineChange?.(false)}
+          >
+            Browse all mapping sets
+          </Button>
+        </div>
       ) : (
         <div className="rounded-lg border border-dashed px-6 py-12 text-center">
           <Search className="mx-auto mb-3 size-9 text-muted-foreground" />

@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { AlertCircle, CloudUpload, ExternalLink } from "lucide-react";
+import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
   publishScanReportToRegistry,
+  type PublishStatus,
   type PublishToRegistryPayload,
   type RegistryPublishJob,
   type RegistryPublishVersions,
@@ -30,6 +31,7 @@ import {
 import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
+import { RegistryStatusField } from "./RegistryStatusField";
 import { RegistryVersionField } from "./RegistryVersionField";
 import { Tooltips } from "@/components/core/Tooltips";
 import { mappingSetHref } from "@/lib/registry/urls";
@@ -40,7 +42,7 @@ import { mappingSetHref } from "@/lib/registry/urls";
 interface Props {
   scanReportId: string;
   onCancel: () => void;
-  onPublished: (job: RegistryPublishJob) => void;
+  onPublished: (job: RegistryPublishJob, status: PublishStatus) => void;
 }
 
 // Form values used to collect mapping set publication metadata.
@@ -50,6 +52,7 @@ interface FormValues {
   releaseType: ReleaseType | "";
   includeAuthorOrcidIds: boolean;
   license: string;
+  status: PublishStatus;
   acceptTerms: boolean;
 }
 
@@ -140,6 +143,7 @@ export function PublishToRegistryForm({
       release_type: values.releaseType || "major",
       include_author_orcid_ids: values.includeAuthorOrcidIds,
       license: values.license,
+      status: values.status,
       accept_terms: values.acceptTerms,
       terms_version: REGISTRY_TERMS_VERSION,
     };
@@ -155,13 +159,13 @@ export function PublishToRegistryForm({
 
       // Confirm that the publication job has been queued.
       toast.success(
-        `Publication of version ${result.job.set_version} queued.`,
-        {
-          description: `Import job: ${result.job.import_job_id}`,
-        },
+        values.status === "DRAFT"
+          ? `Draft of version ${result.job.set_version} queued.`
+          : `Publication of version ${result.job.set_version} queued.`,
+        { description: `Import job: ${result.job.import_job_id}` },
       );
 
-      onPublished(result.job);
+      onPublished(result.job, values.status);
     } catch {
       // Handle unexpected request or network failures.
       setSubmitError("Could not start publication. Please try again.");
@@ -178,6 +182,7 @@ export function PublishToRegistryForm({
         includeAuthorOrcidIds: false,
         license: DEFAULT_PUBLISH_LICENSE,
         acceptTerms: false,
+        status: "PUBLISHED",
       }}
       validationSchema={buildValidationSchema(!isFirstPublish)}
       onSubmit={handleSubmit}
@@ -277,7 +282,7 @@ export function PublishToRegistryForm({
             </p>
           )}
 
-          {/* Mapping set version, licence selection and ORCID preferences. */}
+          {/* Mapping set version, ORCID preferences, licence and status. */}
           <section className="-mt-2 space-y-4">
             {/*
               SemVer release type selector.
@@ -305,6 +310,17 @@ export function PublishToRegistryForm({
               validationError={touched.license ? errors.license : undefined}
               onChange={(value) => {
                 setFieldValue("license", value);
+              }}
+            />
+
+            {/*
+              Publish as soon as the import finishes, or keep a draft
+              to review and publish later from the Registry.
+            */}
+            <RegistryStatusField
+              status={values.status}
+              onChange={(value) => {
+                setFieldValue("status", value);
               }}
             />
           </section>
@@ -378,8 +394,18 @@ export function PublishToRegistryForm({
 
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
-              <CloudUpload className="size-4" />
-              {isSubmitting ? "Publishing..." : "Publish"}
+              {values.status === "DRAFT" ? (
+                <Save className="size-4" />
+              ) : (
+                <CloudUpload className="size-4" />
+              )}
+              {values.status === "DRAFT"
+                ? isSubmitting
+                  ? "Saving draft..."
+                  : "Save as draft"
+                : isSubmitting
+                  ? "Publishing..."
+                  : "Publish"}
             </Button>
           </DialogFooter>
         </form>

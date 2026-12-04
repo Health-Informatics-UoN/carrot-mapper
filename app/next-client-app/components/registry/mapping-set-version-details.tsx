@@ -2,26 +2,38 @@ import Link from "next/link";
 import { ArrowLeft, Download, Home } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate, orDash, termLabel } from "@/lib/registry/format";
+import { formatDateTime, orDash, termLabel } from "@/lib/registry/format";
 import { mappingSetHref } from "@/lib/registry/urls";
-import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
+import type {
+  Mapping,
+  MappingSetBrief,
+  MappingSetDetail,
+} from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
 import { LicenseLink } from "./license-link";
 import { MappingSetMappingsTable } from "./mapping-set-mappings-table";
+import { MappingSetStatusNotice } from "./mapping-set-status-notice";
+import { MappingSetVersionActions } from "./mapping-set-version-actions";
 
 export function MappingSetVersionDetails({
   mappingSet,
   isLatest,
+  latestVersion,
   originMapping,
   mappingsPage,
   mappingsTotal,
 }: {
   mappingSet: MappingSetDetail;
   isLatest: boolean;
+  /** The set's latest published version, when it isn't this one. */
+  latestVersion?: MappingSetBrief;
   originMapping?: Mapping;
-  /** The current page of this version's mappings. */
-  mappingsPage: Mapping[];
+  /**
+   * The current page of this version's mappings, or null when they aren't
+   * available to the caller (a withdrawn version they can't manage).
+   */
+  mappingsPage: Mapping[] | null;
   /** How many mappings the version holds across all pages. */
   mappingsTotal: number;
 }) {
@@ -53,8 +65,15 @@ export function MappingSetVersionDetails({
           </Button>
         </Link>
       </div>
+      <MappingSetStatusNotice
+        mappingSet={mappingSet}
+        latestVersion={latestVersion}
+      />
       <div className="space-y-5">
-        <h2 className="text-lg font-semibold">Mapping set version details</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-lg font-semibold">Mapping set version details</h2>
+          <MappingSetVersionActions mappingSet={mappingSet} />
+        </div>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Detail label="Title" value={mappingSet.title} />
           {mappingSet.description ? (
@@ -74,35 +93,45 @@ export function MappingSetVersionDetails({
           />
           <Detail
             label="Published on"
-            value={formatDate(mappingSet.published_at)}
+            value={formatDateTime(mappingSet.published_at)}
           />
-          <Detail label="Mappings" value={String(mappingsTotal)} />
+          {mappingsPage && (
+            <Detail label="Mappings" value={String(mappingsTotal)} />
+          )}
           <CurieMap curieMap={mappingSet.curie_map} />
         </dl>
 
-        <div className="border-t pt-5">
-          <div className="flex items-center justify-between">
-            <h2 className="mb-3 text-lg font-semibold">
-              Mappings in this version
-            </h2>{" "}
-            {mappingSet.has_file && (
-              <Button asChild variant="outline" size="sm" className="shrink-0">
-                <a
-                  href={`/api/registry/download/${encodeURIComponent(mappingSet.series)}/${encodeURIComponent(mappingSet.id)}`}
-                  download
+        {/* A withdrawn version's mappings and file are only for its managers. */}
+        {mappingsPage && (
+          <div className="border-t pt-5">
+            <div className="flex items-center justify-between">
+              <h2 className="mb-3 text-lg font-semibold">
+                Mappings in this version
+              </h2>{" "}
+              {mappingSet.has_file && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
                 >
-                  <Download className="size-4" /> Download SSSOM file
-                </a>
-              </Button>
-            )}
-          </div>
+                  <a
+                    href={`/api/registry/download/${encodeURIComponent(mappingSet.series)}/${encodeURIComponent(mappingSet.id)}`}
+                    download
+                  >
+                    <Download className="size-4" /> Download SSSOM file
+                  </a>
+                </Button>
+              )}
+            </div>
 
-          <MappingSetMappingsTable
-            mappingSetId={mappingSet.id}
-            mappings={mappingsPage}
-            total={mappingsTotal}
-          />
-        </div>
+            <MappingSetMappingsTable
+              mappingSetId={mappingSet.id}
+              mappings={mappingsPage}
+              total={mappingsTotal}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

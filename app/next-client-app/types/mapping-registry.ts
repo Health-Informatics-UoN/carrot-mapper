@@ -115,12 +115,33 @@ export type MappingSet = {
   version_count?: number;
 };
 
+/** Lifecycle status of a mapping set version. */
+export type MappingSetStatus = "DRAFT" | "PUBLISHED" | "WITHDRAWN";
+
+export type ImportJobStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
+
+/** The import that loaded a mapping set version. */
+export type ImportProvenance = {
+  id: string;
+  status: ImportJobStatus;
+  origin: string;
+  started_at: string | null;
+  finished_at: string | null;
+  stats: Record<string, unknown>;
+};
+
 export type MappingSetDetail = MappingSet & {
   /** SSSOM curie_map: prefix → namespace IRI. */
   curie_map: Record<string, string>;
   subject_count: number;
   object_count: number;
   has_file: boolean;
+  withdrawn_at: string | null;
+  withdrawal_reason: string;
+  import_job: ImportProvenance | null;
+  source_scan_report: number | null;
+  /** Whether the caller may publish or withdraw this version. */
+  can_manage: boolean;
 };
 
 export type MappingSetSeries = {

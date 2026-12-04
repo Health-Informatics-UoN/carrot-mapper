@@ -107,8 +107,8 @@ export function PublishToRegistryDialog({
           <PublishToRegistryForm
             scanReportId={scanReportId}
             onCancel={() => setOpen(false)}
-            onPublished={(job) => {
-              track(job);
+            onPublished={(job, status) => {
+              track(job, status);
               setOpen(false);
             }}
           />
