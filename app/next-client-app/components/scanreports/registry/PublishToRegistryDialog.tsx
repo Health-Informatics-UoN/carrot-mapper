@@ -18,8 +18,9 @@ import { cn } from "@/lib/utils";
 /* ---- Interface ---- */
 
 interface Props {
-  scanReportId: string;
-  scanReportName: string;
+  scanReportId?: string;
+  scanReportName?: string;
+  type: "carrot-direct-publish" | "sssom-upload";
 }
 
 /**
@@ -30,8 +31,9 @@ interface Props {
  */
 
 export function PublishToRegistryDialog({
-  scanReportId,
-  scanReportName,
+  scanReportId = "",
+  scanReportName = "",
+  type,
 }: Props) {
   // Dialog open or closed State.
 
@@ -56,13 +58,13 @@ export function PublishToRegistryDialog({
         >
           {publishingJob ? (
             <>
-              Publishing v{publishingJob.set_version} to Registry...
               <Loader2 className="size-4 animate-spin" />
+              Publishing v{publishingJob.set_version} to Registry...
             </>
           ) : (
             <>
-              Publish to Registry
               <CloudUpload className="size-4" />
+              Publish Mappings to Registry
             </>
           )}
         </Button>
@@ -78,7 +80,7 @@ export function PublishToRegistryDialog({
       >
         {/* Display the dialog title and selected Scan Report details. */}
         <DialogHeader className="border-b border-border pb-5 text-left">
-          <DialogTitle>Publish to Registry</DialogTitle>
+          <DialogTitle>Publish Mappings to Registry</DialogTitle>
 
           <DialogDescription className="wrap=break-words pt-2 text-sm">
             <span className="mb-1 flex flex-wrap items-baseline gap-x-3">

@@ -193,6 +193,7 @@ export default async function ScanReportLayout(
             <PublishToRegistryDialog
               scanReportId={params.id}
               scanReportName={scanreport.dataset}
+              type="carrot-direct-publish"
             />
           )}
 
