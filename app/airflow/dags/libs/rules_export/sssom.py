@@ -98,9 +98,14 @@ ORCID_PREFIX = "orcid"
 ORCID_IRI = "https://orcid.org/"
 ORCID_PATTERN = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 
-# Carrot doesn't record how close a match is (exact, broader, narrower...), so every
-# mapping is asserted as an exact match.
-PREDICATE = "skos:exactMatch"
+# A Carrot mapping says which concept a source term is recorded as in the OMOP CDM,
+# as OMOP's own "Maps to" does: the standard concept with the same meaning, or, when
+# there is none, a broader one ("uphill" mapping). Carrot doesn't record which, so
+# every mapping is a close match: SKOS's "similar enough to be used interchangeably
+# in some applications", without claiming equivalence. Unlike skos:exactMatch it
+# isn't transitive, so chaining mappings can't spread a broader match as an
+# equivalence.
+PREDICATE = "skos:closeMatch"
 
 # Carrot ScanReportConcept.creation_type -> SEMAPV mapping justification.
 MAPPING_JUSTIFICATIONS = {
