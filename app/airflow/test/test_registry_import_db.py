@@ -41,6 +41,8 @@ from libs.registry_import.full_validate_and_load_checks import (
 )
 from libs.registry_import.full_validate_and_load_db import LoadError, load_plan
 from libs.registry_import.full_validate_and_load_parse import parse_sssom
+from libs.rules_export import field_vocabularies
+from libs.rules_export.sssom import vocabulary_prefix
 
 DATABASE_URL = os.getenv("REGISTRY_IMPORT_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(
@@ -1325,6 +1327,163 @@ def test_dag_publishes_a_scan_report(conn, cleanup, user, storage, scan_report):
         notifications(conn, user)[-1][1]
         == "'Demo mapping set' was saved as a draft in the mappings registry"
     )
+
+
+def test_dag_publishes_vocabulary_mappings_as_codes_in_their_vocabulary(
+    conn, cleanup, user, storage, scan_report, monkeypatch
+):
+    """
+    A V mapping's subject is its code in the vocabulary the scan report's data
+    dictionary gives its field (e.g. ICD10:Z99.1), with that vocabulary's version.
+    """
+    [vocabulary] = fetch(
+        conn, "SELECT vocabulary_id, vocabulary_version FROM omop.vocabulary LIMIT 1"
+    ) or [None]
+    if vocabulary is None:
+        pytest.skip("Database has no OMOP vocabularies")
+    vocabulary_id, version = vocabulary
+    monkeypatch.setattr(field_vocabularies, "download_blob_to_tmp", storage.download)
+    dd_name = f"dd_{uuid.uuid4().hex[:8]}.csv"
+    # the field's vocabulary as a user might write it, in another case
+    storage.blobs[("data-dictionaries", dd_name)] = (
+        "csv_file_name,field_name,code,value\n"
+        f"demographics.csv,diag,{vocabulary_id.lower()},\n"
+    ).encode()
+    # (fetch rolls back, so everything is looked up before inserting)
+    [(table,)] = fetch(
+        conn,
+        "SELECT id FROM mapping_scanreporttable WHERE scan_report_id = %s",
+        scan_report.id,
+    )
+    [(value_type,)] = fetch(
+        conn,
+        "SELECT id FROM django_content_type "
+        "WHERE app_label = 'mapping' AND model = 'scanreportvalue'",
+    )
+    [(obs_field,)] = fetch(
+        conn,
+        "SELECT id FROM mapping_omopfield WHERE field = 'observation_concept_id' "
+        "AND id IN (SELECT omop_field_id FROM mapping_mappingrule "
+        "WHERE scan_report_id = %s)",
+        scan_report.id,
+    )
+    with conn.cursor() as cursor:
+        dd = insert(cursor, "mapping_datadictionary", name=dd_name)
+        cleanup.rows.insert(0, ("mapping_datadictionary", dd))  # deleted last
+        cursor.execute(
+            "UPDATE mapping_scanreport SET data_dictionary_id = %s WHERE id = %s",
+            (dd, scan_report.id),
+        )
+
+        def add(table_name, /, **values):
+            row_id = insert(cursor, table_name, **values)
+            cleanup.rows.append((table_name, row_id))
+            return row_id
+
+        diag = add("mapping_scanreportfield", scan_report_table_id=table, name="diag")
+        code = add(
+            "mapping_scanreportvalue", scan_report_field_id=diag, value="Z99.1",
+            conceptID=-1,
+        )  # fmt: skip
+        concept = add(
+            "mapping_scanreportconcept",
+            concept_id=scan_report.field_concept.id,
+            content_type_id=value_type,
+            object_id=code,
+            creation_type="V",
+        )
+        add(
+            "mapping_mappingrule",
+            scan_report_id=scan_report.id,
+            concept_id=concept,
+            omop_field_id=obs_field,
+            source_field_id=diag,
+        )
+    conn.commit()
+
+    job = make_job(conn, cleanup, user, origin="CARROT_DIRECT_PUBLISH")
+    terms = "SELECT canonical_iri FROM registry_term"
+    before = {r[0] for r in fetch(conn, terms)}
+    prefixes_before = {r[0] for r in fetch(conn, "SELECT prefix FROM registry_prefix")}
+    run_dag(
+        {
+            "import_job_id": job,
+            "origin": "CARROT_DIRECT_PUBLISH",
+            "user_id": user,
+            "scan_report_id": scan_report.id,
+            "overrides": {
+                "set_uri": f"https://carrot.ac.uk/registry/sets/{uuid.uuid4().hex[:8]}",
+                "set_version": "1.0.0",
+                "title": "Vocabulary mappings",
+                "description": "",
+                "license": "CC-BY-4.0",
+                "status": "DRAFT",
+                "include_author_orcid_ids": False,
+            },
+        }
+    )
+    cleanup.terms |= {r[0] for r in fetch(conn, terms)} - before
+    prefix, namespace = vocabulary_prefix(vocabulary_id)
+    if prefix not in prefixes_before:
+        cleanup.prefixes.append(prefix)
+
+    assert job_row(conn, job)["status"] == "SUCCEEDED"
+    text = storage.blobs[("registry-sssom", helpers.file_key_for(job))].decode()
+    assert f"#  {prefix}: {namespace}\n" in text
+    iri = f"{prefix}:Z99.1"
+    assert fetch(
+        conn,
+        "SELECT label, prefix, subject_source_version, ext_term_level "
+        "FROM registry_term WHERE canonical_iri = %s AND kind = 'SUBJECT'",
+        iri,
+    ) == [("Z99.1", prefix, version or "", "")]
+    [(justification,)] = fetch(
+        conn,
+        "SELECT m.mapping_justification_id FROM registry_mapping m "
+        "JOIN registry_term s ON s.id = m.subject_id "
+        "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
+        "WHERE s.canonical_iri = %s AND ms.import_job_id = %s",
+        iri,
+        job,
+    )
+    assert justification == "semapv:MappingChaining"
+    # the other mappings keep their carrot: subjects
+    assert "carrot:sex/M\t" in text
+
+
+def test_dag_fails_vocabulary_mappings_without_a_data_dictionary(
+    conn, cleanup, user, storage, scan_report
+):
+    # the value mapping (sex = M) made by auto-mapping instead, so from a data
+    # dictionary the scan report no longer has
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "UPDATE mapping_scanreportconcept SET creation_type = 'V' WHERE id IN ("
+            "SELECT concept_id FROM mapping_mappingrule WHERE scan_report_id = %s) "
+            "AND creation_type = 'M'",
+            (scan_report.id,),
+        )
+    conn.commit()
+    job = make_job(conn, cleanup, user, origin="CARROT_DIRECT_PUBLISH")
+    with pytest.raises(AirflowFailException, match="no data dictionary"):
+        run_dag(
+            {
+                "import_job_id": job,
+                "origin": "CARROT_DIRECT_PUBLISH",
+                "user_id": user,
+                "scan_report_id": scan_report.id,
+                "overrides": {
+                    "set_uri": f"https://carrot.ac.uk/registry/sets/{uuid.uuid4().hex[:8]}",
+                    "set_version": "1.0.0",
+                    "title": "Vocabulary mappings",
+                    "description": "",
+                    "license": "CC-BY-4.0",
+                    "status": "DRAFT",
+                    "include_author_orcid_ids": False,
+                },
+            }
+        )
+    assert job_row(conn, job)["status"] == "FAILED"
 
 
 @pytest.mark.parametrize("include_author_orcid_ids", [False, True])
