@@ -48,9 +48,12 @@ export function MappingDetails({
   const { subject, object } = mapping;
   const negated = mapping.predicate_modifier === "Not";
   const athenaHref = athenaUrl(object);
-  // Shown in its own section; object_source_version is already under Object.
+  // Shown in its own section; object_source_version and subject_source_version are already under Object and Subject.
   const extraMetadata = Object.entries(mapping.extra_metadata)
-    .filter(([slot]) => slot !== "object_source_version")
+    .filter(
+      ([slot]) =>
+        slot !== "object_source_version" && slot !== "subject_source_version",
+    )
     .map(([slot, value]): [string, string] => [slot, slotValue(value)]);
 
   return (
