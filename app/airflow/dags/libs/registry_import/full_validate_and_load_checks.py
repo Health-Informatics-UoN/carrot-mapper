@@ -65,6 +65,7 @@ from libs.rules_export.sssom import (
     ORCID_PREFIX,
     SUBJECT_IRI,
     SUBJECT_PREFIX,
+    VOCABULARY_PREFIXES,
 )
 
 SPEC_DIR = Path(__file__).resolve().parent.parent / "sssom_spec"
@@ -102,6 +103,8 @@ REGISTRY_PREFIXES = {
     ORCID_PREFIX: ORCID_IRI,
     # used by the seeded predicate oboInOwl:hasDbXref
     "oboInOwl": "http://www.geneontology.org/formats/oboInOwl#",
+    # the subjects of Carrot's vocabulary ("V") mappings, e.g. ICD10:Z99.1
+    **dict(VOCABULARY_PREFIXES.values()),
 }
 
 NCNAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
@@ -174,6 +177,7 @@ PROMOTED_SET_SLOTS = {
 PROPAGATED_TO_ROWS = (
     "subject_type",
     "object_type",
+    "subject_source_version",
     "object_source_version",
     "mapping_date",
 )
@@ -207,6 +211,7 @@ STAGING_COLUMNS = (
     "subject_ext_level",
     "subject_ext_field",
     "subject_ext_value",
+    "subject_source_version",
     "predicate_id",
     "predicate_modifier",
     "object_iri",
@@ -225,6 +230,20 @@ STAGING_COLUMNS = (
     "other",
     "extra_metadata",
 )
+# Positions in a staging row: what makes two rows the same assertion, and the
+# terms' prefixes.
+_ASSERTION_INDEXES = tuple(
+    STAGING_COLUMNS.index(c)
+    for c in (
+        "subject_iri",
+        "predicate_id",
+        "predicate_modifier",
+        "object_iri",
+        "mapping_justification",
+    )
+)
+_SUBJECT_PREFIX_INDEX = STAGING_COLUMNS.index("subject_prefix")
+_OBJECT_PREFIX_INDEX = STAGING_COLUMNS.index("object_prefix")
 
 
 # ---------------------------------------------------------------------------
@@ -1195,7 +1214,7 @@ def build_import(
         )
         if row is None:
             continue
-        key = (row[1], row[9], row[10], row[11], row[17])
+        key = tuple(row[i] for i in _ASSERTION_INDEXES)
         if key in seen:
             log.error(
                 "duplicate_mapping",
@@ -1206,7 +1225,7 @@ def build_import(
             continue
         seen[key] = line
         plan.rows.append(row)
-        for prefix in (row[5], row[15]):
+        for prefix in (row[_SUBJECT_PREFIX_INDEX], row[_OBJECT_PREFIX_INDEX]):
             plan.prefixes[prefix] = curies.namespaces[prefix]
 
     if not parsed.rows:
@@ -1350,6 +1369,7 @@ def _check_row(
             len(typed.get("object_category", "")),
         ),
         "prefix": max(len(subject_prefix), len(object_prefix)),
+        "subject_source_version": len(str(typed.get("subject_source_version", ""))),
         "object_source_version": len(str(typed.get("object_source_version", ""))),
         "ext_source_field": len(ext_field),
         "other": len(typed.get("other", "")),
@@ -1379,6 +1399,7 @@ def _check_row(
         ext_level,
         ext_field,
         ext_value,
+        str(typed.get("subject_source_version", "")),
         predicate,
         typed.get("predicate_modifier", ""),
         object_iri,

@@ -188,6 +188,7 @@ class TermSerializer(serializers.ModelSerializer):
             "type",
             "category",
             "object_source_version",
+            "subject_source_version",
             "ext_term_level",
             "ext_source_field",
             "ext_source_value",
