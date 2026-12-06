@@ -41,6 +41,7 @@ export type Term = {
   type: string;
   category: string;
   object_source_version: string;
+  subject_source_version: string;
   ext_term_level: "FIELD" | "VALUE" | "" | null;
   ext_source_field: string;
   ext_source_value: string;

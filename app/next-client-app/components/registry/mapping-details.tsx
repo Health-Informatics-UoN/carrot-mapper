@@ -140,6 +140,9 @@ export function MappingDetails({
           {optional([
             ["Source field in Carrot Mapper", subject.ext_source_field],
             ["Source value in Carrot Mapper", subject.ext_source_value],
+            // a code in a vocabulary (e.g. ICD10:Z99.1), not a Carrot field/value
+            ["Vocabulary", subject.ext_term_level ? "" : subject.prefix],
+            ["Vocabulary version", subject.subject_source_version],
             ["Type", subject.type],
             ["Category", subject.category],
           ])}
