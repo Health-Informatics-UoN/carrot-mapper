@@ -395,12 +395,6 @@ class Term(models.Model):
     category = models.CharField(max_length=255, blank=True, default="")
     prefix = models.CharField(max_length=255, blank=True, default="")
     kind = models.CharField(max_length=16, choices=TermKind.choices)
-    # Only meaningful when kind = OBJECT (e.g. OMOP vocabulary version).
-    object_source_version = models.CharField(max_length=255, blank=True, default="")
-    subject_source_version = models.CharField(
-        max_length=255, blank=True, default="", db_default=""
-    )
-
     # SSSOM extension slots, only for kind = SUBJECT.
     ext_term_level = models.CharField(
         max_length=16, choices=TermLevel.choices, blank=True, default=""
@@ -534,6 +528,14 @@ class Mapping(models.Model):
         max_length=500, blank=True, default="", db_default=""
     )
     publication_date = models.DateField(null=True, blank=True)
+    # The versions of the subject's and object's vocabularies this mapping was
+    # made with (e.g. ICD10 "2021 Release", OMOP "v5.0 01-OCT-26).
+    subject_source_version = models.CharField(
+        max_length=255, blank=True, default="", db_default=""
+    )
+    object_source_version = models.CharField(
+        max_length=255, blank=True, default="", db_default=""
+    )
 
     class Meta:
         constraints = [

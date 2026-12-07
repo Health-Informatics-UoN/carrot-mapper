@@ -161,6 +161,7 @@ create_staging_table_query = """
         subject_ext_level TEXT NOT NULL,
         subject_ext_field TEXT NOT NULL,
         subject_ext_value TEXT NOT NULL,
+        subject_source_version TEXT NOT NULL,
         predicate_id TEXT NOT NULL,
         predicate_modifier TEXT NOT NULL,
         object_iri TEXT NOT NULL,
@@ -204,12 +205,12 @@ get_prefixes_by_name_query = """
 # Ordered by IRI so concurrent imports take row locks in the same order.
 insert_subject_terms_query = """
     INSERT INTO registry_term (
-        canonical_iri, label, type, category, prefix, kind,
-        object_source_version, ext_term_level, ext_source_field, ext_source_value
+        canonical_iri, label, type, category, prefix, kind, ext_term_level,
+        ext_source_field, ext_source_value
     )
     SELECT DISTINCT ON (subject_iri)
         subject_iri, subject_label, subject_type, subject_category,
-        subject_prefix, 'SUBJECT', '', subject_ext_level, subject_ext_field,
+        subject_prefix, 'SUBJECT', subject_ext_level, subject_ext_field,
         subject_ext_value
     FROM registry_import_staging
     ORDER BY subject_iri, row_no
@@ -218,12 +219,12 @@ insert_subject_terms_query = """
 
 insert_object_terms_query = """
     INSERT INTO registry_term (
-        canonical_iri, label, type, category, prefix, kind,
-        object_source_version, ext_term_level, ext_source_field, ext_source_value
+        canonical_iri, label, type, category, prefix, kind, ext_term_level,
+        ext_source_field, ext_source_value
     )
     SELECT DISTINCT ON (object_iri)
         object_iri, object_label, object_type, object_category, object_prefix,
-        'OBJECT', object_source_version, '', '', ''
+        'OBJECT', '', '', ''
     FROM registry_import_staging
     ORDER BY object_iri, row_no
     ON CONFLICT (canonical_iri, kind) DO NOTHING
@@ -233,14 +234,16 @@ insert_mappings_query = """
     INSERT INTO registry_mapping (
         mapping_set_id, subject_id, predicate_id, predicate_modifier, object_id,
         mapping_justification_id, mapping_cardinality, confidence, author_ids,
-        reviewer_ids, mapping_date, comment, extra_metadata, other
+        reviewer_ids, mapping_date, comment, extra_metadata, other,
+        subject_source_version, object_source_version
     )
     SELECT
         %(mapping_set_id)s, subject_term.id, staging.predicate_id,
         staging.predicate_modifier, object_term.id, staging.mapping_justification,
         staging.mapping_cardinality, staging.confidence, staging.author_ids,
         staging.reviewer_ids, staging.mapping_date, staging.comment,
-        staging.extra_metadata, staging.other
+        staging.extra_metadata, staging.other, staging.subject_source_version,
+        staging.object_source_version
     FROM registry_import_staging AS staging
     JOIN registry_term AS subject_term
         ON subject_term.canonical_iri = staging.subject_iri
