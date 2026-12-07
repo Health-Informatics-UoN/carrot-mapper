@@ -197,6 +197,7 @@ class TestValidate(UploadTestBase):
             ({"EX": "https://x/" + "a" * 1000}, "value_too_long"),
             ({"skos": "https://example.org/"}, "builtin_prefix_redefined"),
             ({"carrot": "https://example.org/"}, "prefix_conflict"),
+            ({"SNOMED": "https://example.org/snomed/"}, "prefix_conflict"),
             ({"not valid": "https://example.org/"}, "invalid_curie_map"),
         ):
             with self.subTest(code=code, curie_map=curie_map):

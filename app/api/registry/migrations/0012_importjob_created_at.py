@@ -15,7 +15,7 @@ def backfill_created_at(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("registry", "0010_open_licenses_and_terms_acceptance"),
+        ("registry", "0011_vocabulary_prefixes"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

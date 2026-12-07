@@ -73,8 +73,29 @@ BUILTIN_PREFIXES = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "linkml": "https://w3id.org/linkml/",
 }
+# The subjects of Carrot's vocabulary ("V") mappings, e.g. ICD10:Z99.1: the
+# rules exporter's VOCABULARY_PREFIXES, seeded by migration 0011.
+VOCABULARY_FALLBACK_IRI = "https://carrot.ac.uk/registry/vocabularies/"
+VOCABULARY_PREFIXES = {
+    "SNOMED": "http://snomed.info/id/",
+    "ICD10": "https://icd.who.int/browse10/2019/en#/",
+    "ICD10CM": "https://www.icd10data.com/search?s=",
+    "ICD9CM": "http://icd9cm.chrisendres.com/index.php?action=search&srchtext=",
+    "LOINC": "https://loinc.org/",
+    "RxNorm": "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=",
+    "ATC": "http://www.whocc.no/atc_ddd_index/?code=",
+    "MeSH": "http://id.nlm.nih.gov/mesh/",
+    "HCPCS": "http://purl.bioontology.org/ontology/HCPCS/",
+    "CPT4": "https://www.aapc.com/codes/cpt-codes/",
+    "NDC": "http://www.hipaaspace.com/Medical_Billing/Coding/National.Drug.Codes/",
+    "Read": f"{VOCABULARY_FALLBACK_IRI}Read/",
+    "OPCS4": f"{VOCABULARY_FALLBACK_IRI}OPCS4/",
+    "ICDO3": f"{VOCABULARY_FALLBACK_IRI}ICDO3/",
+    "dmd": f"{VOCABULARY_FALLBACK_IRI}dm%2Bd/",
+}
 RESERVED_PREFIXES = {
     **BUILTIN_PREFIXES,
+    **VOCABULARY_PREFIXES,
     "carrot": "https://carrot.ac.uk/registry/terms/",
     "OMOP": "https://athena.ohdsi.org/search-terms/terms/",
     "orcid": "https://orcid.org/",
