@@ -524,10 +524,12 @@ def _check_set(metadata: dict[str, Any], report: ValidationReport) -> None:
     if license_iri not in (None, ""):
         report.license_id = find_license(str(license_iri))
         if report.license_id is None:
-            report.warning(
-                "unknown_license",
-                f"License {license_iri!r} is not in the registry, so the set "
-                "won't be linked to a License; the IRI is kept in extra_metadata",
+            # As the DAG's resolve_license: the registry hosts open-licensed
+            # sets only, so a licence that isn't one of its Licenses is refused.
+            report.error(
+                "license_not_allowed",
+                f"The file's license {license_iri!r} is not one of the "
+                "registry's open licences (see /registry/terms)",
                 column="license",
             )
 

@@ -24,7 +24,7 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import GenericAPIView, ListAPIView, RetrieveAPIView
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from services.storage_service import StorageService
@@ -74,16 +74,13 @@ from registry.serializers import (
     TermSerializer,
 )
 from registry.services import (
-    (
     UploadRejected,
     dry_run_upload,
     next_versions,
     publish_mapping_set,
-   
     submit_direct_publish,
-    withdraw_mapping_set,
-),
     submit_upload,
+    withdraw_mapping_set,
 )
 
 logger = logging.getLogger(__name__)

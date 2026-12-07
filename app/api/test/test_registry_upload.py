@@ -273,11 +273,23 @@ class TestValidate(UploadTestBase):
                 r = self.validate(sssom(license_iri=iri))
                 self.assertEqual(r.data["license"], "CC-BY-4.0")
 
-    def test_unknown_license_is_a_warning(self):
-        r = self.validate(sssom(license_iri="https://example.org/my-licence"))
-        self.assertTrue(r.data["valid"], r.data["issues"])
+    def test_license_not_in_the_registry_is_refused(self):
+        r = self.assert_rejected(
+            sssom(license_iri="https://example.org/my-licence"),
+            "license_not_allowed",
+        )
         self.assertIsNone(r.data["license"])
-        self.assertIn("unknown_license", self.codes(r, "warning"))
+
+    def test_seeded_open_licences_are_accepted(self):
+        for iri, license_id in (
+            ("https://spdx.org/licenses/CC0-1.0.html", "CC0-1.0"),
+            ("https://creativecommons.org/publicdomain/zero/1.0/legalcode", "CC0-1.0"),
+            ("https://opendatacommons.org/licenses/pddl/1-0/", "PDDL-1.0"),
+        ):
+            with self.subTest(iri=iri):
+                r = self.validate(sssom(license_iri=iri))
+                self.assertTrue(r.data["valid"], r.data["issues"])
+                self.assertEqual(r.data["license"], license_id)
 
     def test_set_identity_conflicts(self):
         self.make_set(publisher=self.other, version="0.9.0")
@@ -390,11 +402,15 @@ class TestUpload(UploadTestBase):
         self.assertIn("set_uri_reserved", self.codes(r))
 
     def test_license_is_left_to_the_dag(self):
-        r = self.upload(sssom(license_iri="https://example.org/my-licence"))
-        self.assertEqual(r.status_code, 202)
-        self.assertIn("unknown_license", self.codes(r, "warning"))
+        self.assertEqual(self.upload().status_code, 202)
         conf = self.worker.trigger_registry_import.call_args.args[0]
         self.assertEqual(conf["overrides"], {"status": Status.PUBLISHED})
+
+    def test_license_not_in_the_registry_is_400(self):
+        r = self.upload(sssom(license_iri="https://example.org/my-licence"))
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("license_not_allowed", self.codes(r))
+        self.assertFalse(ImportJob.objects.exists())
 
     def test_invalid_file_is_rejected_with_its_issues(self):
         r = self.upload(sssom(rows=["broken"]))
