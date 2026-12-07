@@ -177,7 +177,6 @@ PROMOTED_SET_SLOTS = {
 PROPAGATED_TO_ROWS = (
     "subject_type",
     "object_type",
-    "subject_source_version",
     "object_source_version",
     "mapping_date",
 )
@@ -211,7 +210,6 @@ STAGING_COLUMNS = (
     "subject_ext_level",
     "subject_ext_field",
     "subject_ext_value",
-    "subject_source_version",
     "predicate_id",
     "predicate_modifier",
     "object_iri",
@@ -1399,7 +1397,6 @@ def _check_row(
         ext_level,
         ext_field,
         ext_value,
-        str(typed.get("subject_source_version", "")),
         predicate,
         typed.get("predicate_modifier", ""),
         object_iri,

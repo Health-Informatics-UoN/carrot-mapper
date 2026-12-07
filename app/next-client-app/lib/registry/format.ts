@@ -67,6 +67,19 @@ export const vocabulary = (mapping: Mapping) =>
       mapping.mapping_set.object_source,
   );
 
+/**
+ * The version of the subject's vocabulary for this mapping (e.g. ICD10 "2021
+ * Release"): the row's subject_source_version, else the set's. Not stored on
+ * the subject term, which is shared by every set that maps the same code.
+ */
+export const subjectVocabularyVersion = (mapping: Mapping) => {
+  const own = mapping.extra_metadata.subject_source_version;
+  return (
+    (typeof own === "string" ? own : "") ||
+    mapping.mapping_set.subject_source_version
+  );
+};
+
 export const vocabularyVersion = (mapping: Mapping) =>
   orDash(
     mapping.object.object_source_version ||

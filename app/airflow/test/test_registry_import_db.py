@@ -451,6 +451,47 @@ def test_new_version_reuses_terms(conn, cleanup, user):
     assert stats["terms_created"] == 0 and stats["mappings_created"] == 3
 
 
+def test_subject_source_version_is_kept_per_mapping(conn, cleanup, user):
+    """
+    Two sets map the same subject code from different versions of its
+    vocabulary. The subject term is shared, so each mapping keeps its own version.
+    """
+    subject, obj = unique_prefixes(cleanup)
+
+    def with_version(set_uri: str, version: str) -> str:
+        """sssom() with a subject_source_version column."""
+        lines = sssom(subject, obj, set_uri=set_uri).splitlines()
+        header = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+        lines[header] += "\tsubject_source_version"
+        for i in range(header + 1, len(lines)):
+            lines[i] += f"\t{version}"
+        return "\n".join(lines) + "\n"
+
+    for i, version in enumerate(["2019 Release", "2021 Release"]):
+        job = make_job(conn, cleanup, user)
+        load_plan(
+            conn,
+            plan_for(conn, with_version(f"https://example.org/sets/v{i}{subject}", version)),
+            import_job_id=job,
+            origin="SSSOM_UPLOAD",
+            file_key=str(i),
+        )  # fmt: skip
+
+    rows = fetch(
+        conn,
+        "SELECT ms.title, m.extra_metadata->>'subject_source_version', "
+        "s.subject_source_version, s.id FROM registry_mapping m "
+        "JOIN registry_term s ON s.id = m.subject_id "
+        "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
+        "WHERE s.canonical_iri = %s ORDER BY ms.created_at",
+        f"{subject}:0",
+    )
+    assert [r[1] for r in rows] == ["2019 Release", "2021 Release"]
+    # one shared term, with no version of its own
+    assert len({r[3] for r in rows}) == 1
+    assert {r[2] for r in rows} == {""}
+
+
 def test_existing_set_version_is_refused(conn, cleanup, user):
     subject, obj = unique_prefixes(cleanup)
     plan = plan_for(conn, sssom(subject, obj))
@@ -1433,13 +1474,15 @@ def test_dag_publishes_vocabulary_mappings_as_codes_in_their_vocabulary(
     iri = f"{prefix}:Z99.1"
     assert fetch(
         conn,
-        "SELECT label, prefix, subject_source_version, ext_term_level "
+        "SELECT label, prefix, ext_term_level "
         "FROM registry_term WHERE canonical_iri = %s AND kind = 'SUBJECT'",
         iri,
-    ) == [("Z99.1", prefix, version or "", "")]
-    [(justification,)] = fetch(
+    ) == [("Z99.1", prefix, "")]
+    # the version is the mapping's, not the shared term's
+    [(justification, subject_version)] = fetch(
         conn,
-        "SELECT m.mapping_justification_id FROM registry_mapping m "
+        "SELECT m.mapping_justification_id, "
+        "m.extra_metadata->>'subject_source_version' FROM registry_mapping m "
         "JOIN registry_term s ON s.id = m.subject_id "
         "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
         "WHERE s.canonical_iri = %s AND ms.import_job_id = %s",
@@ -1447,6 +1490,7 @@ def test_dag_publishes_vocabulary_mappings_as_codes_in_their_vocabulary(
         job,
     )
     assert justification == "semapv:MappingChaining"
+    assert subject_version == (version or None)
     # the other mappings keep their carrot: subjects
     assert "carrot:sex/M\t" in text
 

@@ -20,6 +20,7 @@ import {
   justificationLabel,
   orDash,
   predicateLabel,
+  subjectVocabularyVersion,
   termLabel,
   vocabulary,
 } from "@/lib/registry/format";
@@ -145,7 +146,7 @@ export function MappingDetails({
             ["Source value in Carrot Mapper", subject.ext_source_value],
             // a code in a vocabulary (e.g. ICD10:Z99.1), not a Carrot field/value
             ["Vocabulary", subject.ext_term_level ? "" : subject.prefix],
-            ["Vocabulary version", subject.subject_source_version],
+            ["Vocabulary version", subjectVocabularyVersion(mapping)],
             ["Type", subject.type],
             ["Category", subject.category],
           ])}

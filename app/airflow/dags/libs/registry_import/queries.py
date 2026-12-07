@@ -161,7 +161,6 @@ create_staging_table_query = """
         subject_ext_level TEXT NOT NULL,
         subject_ext_field TEXT NOT NULL,
         subject_ext_value TEXT NOT NULL,
-        subject_source_version TEXT NOT NULL,
         predicate_id TEXT NOT NULL,
         predicate_modifier TEXT NOT NULL,
         object_iri TEXT NOT NULL,
@@ -206,13 +205,12 @@ get_prefixes_by_name_query = """
 insert_subject_terms_query = """
     INSERT INTO registry_term (
         canonical_iri, label, type, category, prefix, kind,
-        object_source_version, subject_source_version, ext_term_level,
-        ext_source_field, ext_source_value
+        object_source_version, ext_term_level, ext_source_field, ext_source_value
     )
     SELECT DISTINCT ON (subject_iri)
         subject_iri, subject_label, subject_type, subject_category,
-        subject_prefix, 'SUBJECT', '', subject_source_version, subject_ext_level,
-        subject_ext_field, subject_ext_value
+        subject_prefix, 'SUBJECT', '', subject_ext_level, subject_ext_field,
+        subject_ext_value
     FROM registry_import_staging
     ORDER BY subject_iri, row_no
     ON CONFLICT (canonical_iri, kind) DO NOTHING

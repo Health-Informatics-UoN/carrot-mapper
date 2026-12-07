@@ -41,7 +41,6 @@ export type Term = {
   type: string;
   category: string;
   object_source_version: string;
-  subject_source_version: string;
   ext_term_level: "FIELD" | "VALUE" | "" | null;
   ext_source_field: string;
   ext_source_value: string;
@@ -56,6 +55,7 @@ export type MappingSetBrief = {
   status: string;
   license: string | null;
   publisher: string | null;
+  subject_source_version: string;
   object_source: string;
   object_source_version: string;
   published_at: string | null;

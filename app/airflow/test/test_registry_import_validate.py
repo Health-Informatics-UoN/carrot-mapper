@@ -288,7 +288,11 @@ def test_carrot_export_vocabulary_mapping_round_trips_with_its_vocabulary():
     assert vocab_row["subject_iri"] == "ICD10:Z99.1"
     assert vocab_row["subject_prefix"] == "ICD10"
     assert vocab_row["subject_label"] == "Z99.1"
-    assert vocab_row["subject_source_version"] == "2021 Release"
+    # kept on the mapping: the subject term is shared with other sets
+    assert (
+        json.loads(vocab_row["extra_metadata"])["subject_source_version"]
+        == "2021 Release"
+    )
     assert (
         vocab_row["subject_ext_level"],
         vocab_row["subject_ext_field"],
