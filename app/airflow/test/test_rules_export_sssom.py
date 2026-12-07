@@ -9,6 +9,8 @@ from libs.rules_export.sssom import (
     creator_label,
     orcid_curie,
     subject_id,
+    vocab_curie,
+    vocabulary_prefix,
     write_sssom_tsv,
 )
 
@@ -94,7 +96,7 @@ def test_value_mapping_row():
     row = build_mapping_rows(FEMALE)[0]
     assert row["subject_id"] == "carrot:sex/F"
     assert row["subject_label"] == "F"
-    assert row["predicate_id"] == "skos:exactMatch"
+    assert row["predicate_id"] == "skos:closeMatch"
     assert row["object_id"] == "OMOP:8532"
     assert row["object_label"] == "FEMALE"
     assert row["object_category"] == "Gender"
@@ -220,7 +222,7 @@ def test_cardinality_n_to_n():
     "creation_type, justification",
     [
         ("M", "semapv:ManualMappingCuration"),
-        ("V", "semapv:LexicalMatching"),
+        ("V", "semapv:MappingChaining"),
         ("R", "semapv:MappingChaining"),
         ("X", "semapv:LexicalMatching"),
         ("?", "semapv:UnspecifiedMatching"),
@@ -409,3 +411,145 @@ def test_plain_export_carries_the_scan_reports_set_id(mocker):
     tsv = file_services.build_rules_sssom(1, 2)
     meta, _ = parse(tsv.getvalue().decode("utf-8"))
     assert "mapping_set_id" not in meta
+
+
+# A code in an ICD10 field (data dictionary), auto-mapped through "Maps to"
+def icd10_rules(sr_concept_id, value, source_field="DEATHCAUSE_DIAG_1_CD", **extra):
+    return concept_rules(
+        sr_concept_id, 46273390, "Dependence on renal dialysis", "observation",
+        ["observation_concept_id", "observation_source_concept_id"],
+        source_field=source_field, source_table="deaths.csv", value=value,
+        concept_domain="Observation", concept_vocabulary="SNOMED",
+        vocabulary_version="2026-02-01", creation_type="V",
+        source_vocabulary="ICD10", source_vocabulary_version="2021 Release",
+        **extra,
+    )  # fmt: skip
+
+
+def test_vocabulary_mapping_subject_is_its_code_in_its_vocabulary():
+    row = build_mapping_rows(icd10_rules(11, "Z99.1"))[0]
+    assert row["subject_id"] == "ICD10:Z99.1"
+    assert row["subject_label"] == "Z99.1"
+    assert row["subject_source_version"] == "2021 Release"
+    assert row["object_id"] == "OMOP:46273390"
+    assert row["object_source_version"] == "2026-02-01"
+    assert row["mapping_justification"] == "semapv:MappingChaining"
+
+
+def test_vocabulary_mapping_without_its_vocabulary_keeps_the_carrot_subject():
+    rules = [{**r, "source_vocabulary": None} for r in icd10_rules(11, "Z99.1")]
+    row = build_mapping_rows(rules)[0]
+    assert row["subject_id"] == "carrot:DEATHCAUSE_DIAG_1_CD/Z99.1"
+    assert row["subject_source_version"] == ""
+    assert row["mapping_justification"] == "semapv:MappingChaining"
+
+
+@pytest.mark.parametrize("creation_type", ["M", "R", "X"])
+def test_only_vocabulary_mappings_use_the_vocabulary_subject(creation_type):
+    rules = [{**r, "creation_type": creation_type} for r in icd10_rules(11, "Z99.1")]
+    row = build_mapping_rows(rules)[0]
+    assert row["subject_id"] == "carrot:DEATHCAUSE_DIAG_1_CD/Z99.1"
+    assert row["subject_source_version"] == ""
+
+
+def test_same_code_in_two_fields_of_a_vocabulary_is_one_mapping():
+    rows = build_mapping_rows(
+        icd10_rules(11, "Z99.1") + icd10_rules(12, "Z99.1", source_field="DIAG_2")
+    )
+    assert [r["subject_id"] for r in rows] == ["ICD10:Z99.1"]
+
+
+def test_vocabulary_prefix_is_declared_and_its_version_is_a_column():
+    meta, rows = parse(write_sssom_tsv(FEMALE + icd10_rules(11, "Z99.1"), CREATED))
+    assert meta["curie_map"]["ICD10"] == "https://icd.who.int/browse10/2019/en#/"
+    assert "subject_source_version" in rows[0]
+    assert [r["subject_source_version"] for r in rows] == ["", "2021 Release"]
+
+
+def test_file_without_vocabulary_mappings_has_no_vocabulary_columns_or_prefixes():
+    meta, rows = parse(write_sssom_tsv(FEMALE, CREATED))
+    assert "subject_source_version" not in rows[0]
+    assert set(meta["curie_map"]) == {"carrot", "OMOP", "skos", "semapv"}
+
+
+@pytest.mark.parametrize(
+    "vocabulary_id, prefix, namespace",
+    [
+        ("SNOMED", "SNOMED", "http://snomed.info/id/"),
+        ("dm+d", "dmd", "https://carrot.ac.uk/registry/vocabularies/dm%2Bd/"),
+        (
+            "UK Biobank",
+            "UK_Biobank",
+            "https://carrot.ac.uk/registry/vocabularies/UK%20Biobank/",
+        ),
+        (
+            "CO-CONNECT",
+            "CO-CONNECT",
+            "https://carrot.ac.uk/registry/vocabularies/CO-CONNECT/",
+        ),
+        ("1Vocab", "_1Vocab", "https://carrot.ac.uk/registry/vocabularies/1Vocab/"),
+    ],
+)
+def test_vocabulary_prefix(vocabulary_id, prefix, namespace):
+    assert vocabulary_prefix(vocabulary_id) == (prefix, namespace)
+
+
+def vocabulary_rules(sr_concept_id, value, vocabulary_id, **extra):
+    """icd10_rules, with the code in another vocabulary."""
+    rules = icd10_rules(sr_concept_id, value, **extra)
+    return [{**r, "source_vocabulary": vocabulary_id} for r in rules]
+
+
+@pytest.mark.parametrize(
+    "first, second, prefix",
+    [("UK Biobank", "UK/Biobank", "UK_Biobank"), ("dm+d", "dmd", "dmd")],
+)
+def test_vocabularies_with_the_same_prefix_and_different_namespaces_fail(
+    first, second, prefix
+):
+    rules = vocabulary_rules(11, "A1", first) + vocabulary_rules(
+        12, "B2", second, source_field="DIAG_2"
+    )
+    with pytest.raises(ValueError, match=f"the prefix '{prefix}'"):
+        write_sssom_tsv(rules, CREATED)
+
+
+def test_one_vocabulary_in_two_fields_declares_its_prefix_once():
+    rules = vocabulary_rules(11, "A1", "UK Biobank") + vocabulary_rules(
+        12, "B2", "UK Biobank", source_field="DIAG_2"
+    )
+    meta, _ = parse(write_sssom_tsv(rules, CREATED))
+    assert meta["curie_map"]["UK_Biobank"] == (
+        "https://carrot.ac.uk/registry/vocabularies/UK%20Biobank/"
+    )
+
+
+def test_vocab_curie_encodes_the_code():
+    assert vocab_curie("ICDO3", "8211/3-C50.0") == "ICDO3:8211%2F3-C50.0"
+
+
+def test_vocabulary_prefixes_match_the_api_migration_that_seeds_them():
+    """The API's registry migration 0011 seeds a copy of VOCABULARY_PREFIXES."""
+    import ast
+    from pathlib import Path
+
+    from libs.rules_export.sssom import VOCABULARY_FALLBACK_IRI, VOCABULARY_PREFIXES
+
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "api/registry/migrations/0011_vocabulary_prefixes.py"
+    )
+    if not path.exists():  # e.g. the Airflow image, without the API's code
+        pytest.skip("API code not available")
+    seeded = {}
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, ast.Assign) and node.targets[0].id == "VOCABULARY_PREFIXES":
+            for key, value in zip(node.value.keys, node.value.values):
+                if isinstance(value, ast.JoinedStr):  # f"{FALLBACK}x/"
+                    tail = "".join(
+                        v.value for v in value.values if isinstance(v, ast.Constant)
+                    )
+                    seeded[key.value] = VOCABULARY_FALLBACK_IRI + tail
+                else:
+                    seeded[key.value] = value.value
+    assert seeded == dict(VOCABULARY_PREFIXES.values())

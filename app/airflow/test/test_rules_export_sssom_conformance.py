@@ -432,8 +432,8 @@ def mutate(text: str, old: str, new: str) -> str:
             "schema: mappings/0/mapping_justification",
         ),
         (
-            "skos:exactMatch",
-            "http://www.w3.org/2004/02/skos/core#exactMatch",
+            "skos:closeMatch",
+            "http://www.w3.org/2004/02/skos/core#closeMatch",
             "is not a CURIE",
         ),
         ("OMOP:8532", "NOTDECLARED:8532", "prefix 'NOTDECLARED' is not declared"),
@@ -606,3 +606,27 @@ def test_export_with_author_ids_is_fully_conformant():
     )
     assert "orcid:0000-0002-1825-009X" in text
     assert check_sssom_tsv(text) == []
+
+
+def test_export_with_vocabulary_mappings_conforms():
+    """V mappings' subjects are codes in their vocabulary (e.g. ICD10:Z99.1),
+    alongside carrot: subjects, with subject_source_version as a column."""
+    icd10 = {
+        "sr_concept_id": 30,
+        "source_table": "deaths.csv",
+        "source_field": "DEATHCAUSE_DIAG_1_CD",
+        "term_mapping_value": "Z99.1",
+        "dest_table": "observation",
+        "concept_id": 46273390,
+        "concept_name": "Dependence on renal dialysis",
+        "concept_domain": "Observation",
+        "concept_vocabulary": "SNOMED",
+        "vocabulary_version": "2026-02-01",
+        "creation_type": "V",
+        "source_vocabulary": "ICD10",
+        "source_vocabulary_version": "2021 Release",
+    }
+    text = carrot_export([*RULES, rule(**icd10, dest_field="observation_concept_id")])
+    assert "ICD10:Z99.1" in text
+    assert "subject_source_version" in text
+    assert unexpected_errors(text) == []

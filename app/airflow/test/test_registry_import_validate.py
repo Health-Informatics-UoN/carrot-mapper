@@ -242,6 +242,7 @@ def test_carrot_export_round_trips_with_term_parts():
     assert value_row["object_category"] == "Gender"
     assert value_row["other"] == "vocab:Gender"
     assert value_row["object_source_version"] == "v5.0"
+    assert "object_source_version" not in json.loads(value_row["extra_metadata"])
     assert value_row["mapping_justification"] == "semapv:ManualMappingCuration"
     # mapping_date is condensed to the metadata block, and propagated back
     assert value_row["mapping_date"] == date(2026, 11, 3)
@@ -249,7 +250,61 @@ def test_carrot_export_round_trips_with_term_parts():
         "FIELD",
         "smoker",
     )
-    assert field_row["mapping_justification"] == "semapv:LexicalMatching"
+    assert field_row["mapping_justification"] == "semapv:MappingChaining"
+
+
+def test_carrot_export_vocabulary_mapping_round_trips_with_its_vocabulary():
+    rules = [
+        {
+            "sr_concept_id": 1,
+            "source_table": "deaths.csv",
+            "source_field": "DEATHCAUSE_DIAG_1_CD",
+            "term_mapping_value": "Z99.1",
+            "dest_field": "observation_concept_id",
+            "concept_id": 46273390,
+            "concept_name": "Dependence on renal dialysis",
+            "creation_type": "V",
+            "concept_domain": "Observation",
+            "concept_vocabulary": "SNOMED",
+            "vocabulary_version": "2026-02-01",
+            "source_vocabulary": "ICD10",
+            "source_vocabulary_version": "2021 Release",
+            "created_at": datetime(2026, 11, 3, tzinfo=UTC),
+        },
+    ]
+    text = write_sssom_tsv(
+        rules,
+        created=datetime(2026, 11, 4, tzinfo=UTC),
+        set_metadata={
+            "mapping_set_id": "https://carrot.ac.uk/registry/sets/7",
+            "mapping_set_version": "2026-11-04",
+            "mapping_set_title": "Scan report 7",
+            "license": "https://creativecommons.org/licenses/by/4.0/",
+        },
+    )
+    plan = plan_for(text)
+    assert plan.ok, plan.issues.as_dicts()
+    assert plan.issues.warnings == 0
+    vocab_row = row(plan, 0)
+    assert vocab_row["subject_iri"] == "ICD10:Z99.1"
+    assert vocab_row["subject_prefix"] == "ICD10"
+    assert vocab_row["subject_label"] == "Z99.1"
+    assert vocab_row["subject_source_version"] == "2021 Release"
+    assert "subject_source_version" not in json.loads(vocab_row["extra_metadata"])
+    assert (
+        vocab_row["subject_ext_level"],
+        vocab_row["subject_ext_field"],
+        vocab_row["subject_ext_value"],
+    ) == ("", "", "")
+    assert vocab_row["mapping_justification"] == "semapv:MappingChaining"
+    assert plan.prefixes["ICD10"] == "https://icd.who.int/browse10/2019/en#/"
+
+
+def test_reserved_vocabulary_prefix_cannot_be_rebound():
+    text = HEADER.replace(
+        "#curie_map:\n", "#curie_map:\n#  ICD10: http://example.org/icd10/\n", 1
+    )
+    assert "prefix_conflict" in codes(plan_for(text + COLUMNS + ROW), "error")
 
 
 @pytest.mark.parametrize(
