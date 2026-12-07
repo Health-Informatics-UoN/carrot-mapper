@@ -1,10 +1,9 @@
-from openpyxl import Workbook, load_workbook
-
 from libs.SR_processing.helpers import (
     get_unique_table_names,
     read_sheet_values,
     transform_scan_report_sheet_table,
 )
+from openpyxl import Workbook, load_workbook
 
 
 def _two_pass_rows(sheet):
