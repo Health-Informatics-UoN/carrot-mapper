@@ -1,3 +1,4 @@
+import pytest
 from libs.SR_processing.helpers import (
     get_unique_table_names,
     read_sheet_values,
@@ -47,9 +48,14 @@ def test_read_sheet_values_matches_two_pass_read(tmp_path):
         assert new == old
 
 
-def test_read_sheet_values_empty_sheet(tmp_path):
+def test_read_sheet_values_empty_sheet_fails_as_before(tmp_path):
+    # openpyxl's calculate_dimension(force=True) raises on a sheet with no cells,
+    # which fails the upload; read_sheet_values must fail in the same way.
     path = _save(tmp_path, {"t": []})
-    assert read_sheet_values(load_workbook(path, read_only=True)["t"]) == []
+    with pytest.raises(UnboundLocalError):
+        _two_pass_rows(load_workbook(path, read_only=True)["t"])
+    with pytest.raises(UnboundLocalError):
+        read_sheet_values(load_workbook(path, read_only=True)["t"])
 
 
 def test_transform_scan_report_sheet_table(tmp_path):

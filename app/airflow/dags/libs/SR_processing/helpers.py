@@ -31,6 +31,11 @@ def read_sheet_values(sheet: Worksheet) -> List[Tuple[Any, ...]]:
     # non-empty row.
     max_col = max((len(row) for row in rows), default=0)
     max_row = max((i + 1 for i, row in enumerate(rows) if row), default=0)
+    if max_row == 0:
+        # A sheet with no cells: let openpyxl size it as before, so it fails in
+        # exactly the same way (calculate_dimension raises on an empty sheet).
+        # This is cheap, as there's nothing to parse.
+        sheet.calculate_dimension(force=True)  # type: ignore
     return [tuple(row) + (None,) * (max_col - len(row)) for row in rows[:max_row]]
 
 

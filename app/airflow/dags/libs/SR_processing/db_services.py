@@ -34,48 +34,46 @@ def create_field_entries(
         rows = read_sheet_values(worksheet)
         # Two blank rows past the end, as iter_rows(max_row=max_row + 2) gave
         blank_row = (None,) * (len(rows[0]) if rows else 0)
-        fields = []
-        previous_row_value = None
-        for row in rows[1:] + [blank_row, blank_row]:
-            # Guard against unnecessary rows beyond the last true row with contents
-            if (previous_row_value is None or previous_row_value == "") and (
-                row[0] is None or row[0] == ""
-            ):
-                break
-            previous_row_value = row[0]
+        # One connection for every field, rather than a new connection per field
+        # (thousands for a large scan report). It autocommits each insert, as
+        # pg_hook.run() did, so a failure part-way leaves the same rows behind.
+        with closing(pg_hook.get_conn()) as conn:
+            conn.autocommit = True
+            with conn.cursor() as cursor:
+                previous_row_value = None
+                for row in rows[1:] + [blank_row, blank_row]:
+                    # Guard against unnecessary rows beyond the last true row with contents
+                    if (previous_row_value is None or previous_row_value == "") and (
+                        row[0] is None or row[0] == ""
+                    ):
+                        break
+                    previous_row_value = row[0]
 
-            # If the row is not empty, then it is a field in a table
-            if row[0] != "" and row[0] is not None:
-                current_table_name = row[0]
-                # table_pair[0] is table name, table_pair[1] is table id
-                table = next(
-                    table_pair
-                    for table_pair in table_pairs
-                    if table_pair[0] == current_table_name
-                )
+                    # If the row is not empty, then it is a field in a table
+                    if row[0] != "" and row[0] is not None:
+                        current_table_name = row[0]
+                        # table_pair[0] is table name, table_pair[1] is table id
+                        table = next(
+                            table_pair
+                            for table_pair in table_pairs
+                            if table_pair[0] == current_table_name
+                        )
 
-                # Extract values from the row, handling possible None values
-                field_name = str(row[1]) if row[1] is not None else ""
-                description = str(row[2]) if row[2] is not None else ""
-                type_column = str(row[3]) if row[3] is not None else ""
+                        # Extract values from the row, handling possible None values
+                        field_name = str(row[1]) if row[1] is not None else ""
+                        description = str(row[2]) if row[2] is not None else ""
+                        type_column = str(row[3]) if row[3] is not None else ""
 
-                fields.append(
-                    {
-                        # table[1] is table id
-                        "scan_report_table_id": table[1],
-                        "name": field_name,  # NOTE: without BOM removal to keep the consistency with Azure functions
-                        "description_column": description,
-                        "type_column": type_column,
-                    }
-                )
-
-        # Insert every field over one connection, in sheet order, rather than
-        # opening a new connection per field (thousands for a large scan report).
-        if fields:
-            with closing(pg_hook.get_conn()) as conn:
-                with conn.cursor() as cursor:
-                    cursor.executemany(create_fields_query, fields)
-                conn.commit()
+                        cursor.execute(
+                            create_fields_query,
+                            {
+                                # table[1] is table id
+                                "scan_report_table_id": table[1],
+                                "name": field_name,  # NOTE: without BOM removal to keep the consistency with Azure functions
+                                "description_column": description,
+                                "type_column": type_column,
+                            },
+                        )
 
     except Exception as e:
         logging.error(f"Error creating field entry: {str(e)}")
