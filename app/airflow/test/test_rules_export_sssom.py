@@ -494,6 +494,36 @@ def test_vocabulary_prefix(vocabulary_id, prefix, namespace):
     assert vocabulary_prefix(vocabulary_id) == (prefix, namespace)
 
 
+def vocabulary_rules(sr_concept_id, value, vocabulary_id, **extra):
+    """icd10_rules, with the code in another vocabulary."""
+    rules = icd10_rules(sr_concept_id, value, **extra)
+    return [{**r, "source_vocabulary": vocabulary_id} for r in rules]
+
+
+@pytest.mark.parametrize(
+    "first, second, prefix",
+    [("UK Biobank", "UK/Biobank", "UK_Biobank"), ("dm+d", "dmd", "dmd")],
+)
+def test_vocabularies_with_the_same_prefix_and_different_namespaces_fail(
+    first, second, prefix
+):
+    rules = vocabulary_rules(11, "A1", first) + vocabulary_rules(
+        12, "B2", second, source_field="DIAG_2"
+    )
+    with pytest.raises(ValueError, match=f"the prefix '{prefix}'"):
+        write_sssom_tsv(rules, CREATED)
+
+
+def test_one_vocabulary_in_two_fields_declares_its_prefix_once():
+    rules = vocabulary_rules(11, "A1", "UK Biobank") + vocabulary_rules(
+        12, "B2", "UK Biobank", source_field="DIAG_2"
+    )
+    meta, _ = parse(write_sssom_tsv(rules, CREATED))
+    assert meta["curie_map"]["UK_Biobank"] == (
+        "https://carrot.ac.uk/registry/vocabularies/UK%20Biobank/"
+    )
+
+
 def test_vocab_curie_encodes_the_code():
     assert vocab_curie("ICDO3", "8211/3-C50.0") == "ICDO3:8211%2F3-C50.0"
 

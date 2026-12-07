@@ -314,13 +314,27 @@ def build_mapping_rows(
 
 
 def vocabulary_prefixes(rows: Iterable[Mapping[str, Any]]) -> dict[str, str]:
-    """The vocabulary prefixes (name -> namespace) the rows' subjects use."""
+    """
+    The vocabulary prefixes (name -> namespace) the rows' subjects use.
+
+    Raises ValueError when two vocabularies give the same prefix with different
+    namespaces (e.g. "UK Biobank" and "UK/Biobank" are both UK_Biobank): the
+    curie_map can bind a prefix only once, so the codes of one would expand to IRIs
+    in the other's namespace.
+    """
     used: dict[str, str] = {}
+    vocabularies: defaultdict[str, set[str]] = defaultdict(set)
     for row in rows:
         vocabulary_id = row.get("_source_vocabulary")
         if vocabulary_id:
             prefix, namespace = vocabulary_prefix(vocabulary_id)
-            used[prefix] = namespace
+            vocabularies[prefix].add(vocabulary_id)
+            if used.setdefault(prefix, namespace) != namespace:
+                names = ", ".join(repr(v) for v in sorted(vocabularies[prefix]))
+                raise ValueError(
+                    f"Vocabularies {names} all give the prefix {prefix!r}, "
+                    "with different namespaces"
+                )
     return used
 
 
