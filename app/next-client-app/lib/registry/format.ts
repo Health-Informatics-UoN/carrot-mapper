@@ -68,23 +68,21 @@ export const vocabulary = (mapping: Mapping) =>
   );
 
 /**
- * The version of the subject's vocabulary for this mapping (e.g. ICD10 "2021
- * Release"): the row's subject_source_version, else the set's. Not stored on
- * the subject term, which is shared by every set that maps the same code.
+ * A mapping's subject_source_version or object_source_version, else its set's
+ * (for mappings imported before the import copied the set's onto each one).
  */
-export const subjectVocabularyVersion = (mapping: Mapping) => {
-  const own = mapping.extra_metadata.subject_source_version;
-  return (
-    (typeof own === "string" ? own : "") ||
-    mapping.mapping_set.subject_source_version
-  );
-};
+const sourceVersion = (
+  mapping: Mapping,
+  slot: "subject_source_version" | "object_source_version",
+) => mapping[slot] || mapping.mapping_set[slot];
 
-export const vocabularyVersion = (mapping: Mapping) =>
-  orDash(
-    mapping.object.object_source_version ||
-      mapping.mapping_set.object_source_version,
-  );
+/** The version of the subject's vocabulary, e.g. ICD10 "2021 Release". */
+export const subjectVocabularyVersion = (mapping: Mapping) =>
+  sourceVersion(mapping, "subject_source_version");
+
+/** The version of the object's vocabulary, e.g. OMOP "v5.0 01-OCT-26". */
+export const objectVocabularyVersion = (mapping: Mapping) =>
+  sourceVersion(mapping, "object_source_version");
 
 /** e.g. "Exact match", or "Not exact match" for a negated mapping. */
 export const predicateLabel = (mapping: Mapping) => {

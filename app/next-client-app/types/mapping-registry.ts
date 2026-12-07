@@ -40,7 +40,6 @@ export type Term = {
   prefix: string;
   type: string;
   category: string;
-  object_source_version: string;
   ext_term_level: "FIELD" | "VALUE" | "" | null;
   ext_source_field: string;
   ext_source_value: string;
@@ -86,6 +85,10 @@ export type Mapping = {
   publication_date: string | null;
   mapping_source: string;
   mapping_provider: string;
+  /** The subject vocabulary's version this mapping used, e.g. "2021 Release". */
+  subject_source_version: string;
+  /** The object vocabulary's version this mapping used, e.g. "v5.0 01-OCT-26". */
+  object_source_version: string;
   comment: string;
   /** SSSOM slots without their own column, keyed by slot name. */
   extra_metadata: Record<string, unknown>;

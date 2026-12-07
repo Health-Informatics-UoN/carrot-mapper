@@ -18,6 +18,7 @@ import {
   formatDate,
   formatDateTime,
   justificationLabel,
+  objectVocabularyVersion,
   orDash,
   predicateLabel,
   subjectVocabularyVersion,
@@ -49,7 +50,8 @@ export function MappingDetails({
   const { subject, object } = mapping;
   const negated = mapping.predicate_modifier === "Not";
   const athenaHref = athenaUrl(object);
-  // Shown in its own section; object_source_version and subject_source_version are already under Object and Subject.
+  // Under Subject and Object instead (mappings imported before these slots had
+  // their own columns still have them here).
   const extraMetadata = Object.entries(mapping.extra_metadata)
     .filter(
       ([slot]) =>
@@ -214,7 +216,7 @@ export function MappingDetails({
           {optional([["Type", object.type]])}
           <Detail
             label="Object source version"
-            value={object.object_source_version}
+            value={orDash(objectVocabularyVersion(mapping))}
           />
         </Section>
 
