@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ColumnDef, HeaderContext } from "@tanstack/react-table";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RESULTS_URL_KEYS } from "@/constants/mapping-registry";
-import { formatDate, orDash } from "@/lib/registry/format";
+import { formatDateTime, orDash } from "@/lib/registry/format";
 import { mappingSetHref, mappingSetVersionHref } from "@/lib/registry/urls";
 import type { MappingSet } from "@/types/mapping-registry";
 import { rememberResultsUrl } from "./back-to-results-link";
@@ -46,6 +47,12 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
           >
             Latest: v{row.original.set_version}
           </Link>
+          {/* Only listed when showing the caller's own sets. */}
+          {row.original.status !== "PUBLISHED" && (
+            <Badge variant="outline" className="mx-3 mt-1">
+              {row.original.status}
+            </Badge>
+          )}
         </div>
       ),
     },
@@ -61,7 +68,7 @@ export function getMappingSetColumns(): ColumnDef<MappingSet>[] {
     },
     {
       id: "published_at",
-      accessorFn: (set) => formatDate(set.published_at),
+      accessorFn: (set) => formatDateTime(set.published_at),
       header: sortableHeader("Published at", "published_at"),
     },
     {

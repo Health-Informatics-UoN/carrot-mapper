@@ -1,0 +1,21 @@
+# Claude reviews PRs using the shared workflow from health-informatics-uon/workflows.
+# Runs only when the `claude-review` label is added to an open PR (including drafts).
+# The label is removed after the review, so add it again to request another.
+name: "Claude PR review"
+
+on:
+  pull_request:
+    types:
+      # Only adding the claude-review label requests a review.
+      - labeled
+
+permissions: {}
+
+jobs:
+  claude:
+    uses: health-informatics-uon/workflows/.github/workflows/claude-review.yml@a2441a2df3bce0a52287e5118a4003d116d556b7 # 1.11.2
+    permissions:
+      contents: read
+      pull-requests: write
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

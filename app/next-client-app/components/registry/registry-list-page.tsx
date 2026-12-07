@@ -9,9 +9,18 @@ import { RegistryHero } from "./registry-hero";
 import { RegistrySearchBar } from "./registry-search-bar";
 import { RegistryResults } from "./registry-results";
 
-export function RegistryListPage({ view }: { view: View }) {
+type RegistryListPageProps = {
+  view: View;
+  /** Signed-in users can narrow mapping sets to their own. */
+  signedIn?: boolean;
+};
+
+export function RegistryListPage({
+  view,
+  signedIn = false,
+}: RegistryListPageProps) {
   const router = useRouter();
-  const registry = useRegistrySearch(view);
+  const registry = useRegistrySearch(view, { canFilterMine: signedIn });
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col pb-3">
       <div className="mx-auto w-full max-w-3xl pt-4 pb-5">
@@ -36,6 +45,9 @@ export function RegistryListPage({ view }: { view: View }) {
         onRetry={registry.retry}
         includeOlderVersions={registry.includeOlderVersions}
         onIncludeOlderVersionsChange={registry.changeIncludeOlderVersions}
+        showMineToggle={view === "sets" && signedIn}
+        mine={registry.mine}
+        onMineChange={registry.changeMine}
         onBrowse={(nextView) => {
           router.push(
             nextView === "mappings"
@@ -49,10 +61,10 @@ export function RegistryListPage({ view }: { view: View }) {
   );
 }
 
-export function RegistryListPageWithSuspense({ view }: { view: View }) {
+export function RegistryListPageWithSuspense(props: RegistryListPageProps) {
   return (
     <Suspense fallback={null}>
-      <RegistryListPage view={view} />
+      <RegistryListPage {...props} />
     </Suspense>
   );
 }

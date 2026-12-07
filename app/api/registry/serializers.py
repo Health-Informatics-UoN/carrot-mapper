@@ -1,7 +1,10 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from registry.models import (
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     License,
@@ -13,6 +16,7 @@ from registry.models import (
     Status,
     Term,
 )
+from registry.permissions import can_manage_version
 from registry.versions import ReleaseType
 
 
@@ -30,7 +34,16 @@ class LicenseSerializer(serializers.ModelSerializer):
 class ScanReportRegistryPublishSerializer(serializers.Serializer):
     """Set-level metadata for publishing a scan report's mappings to the registry."""
 
-    title = serializers.CharField(max_length=500)
+    title = serializers.CharField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text=(
+            "Required for the first publish; when blank, later versions keep "
+            "the set's first version's title."
+        ),
+    )
     release_type = serializers.ChoiceField(
         choices=ReleaseType.choices,
         help_text=(
@@ -38,7 +51,9 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "the set's highest version (1.0.0 for the first publish)."
         ),
     )
-    license = serializers.PrimaryKeyRelatedField(queryset=License.objects.all())
+    license = serializers.PrimaryKeyRelatedField(
+        queryset=License.objects.filter(is_deprecated=False)
+    )
     description = serializers.CharField(required=False, allow_blank=True, default="")
     status = serializers.ChoiceField(
         choices=[Status.DRAFT, Status.PUBLISHED],
@@ -52,6 +67,35 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "published file. The publishing user's ORCID iD (creator_id) is "
             "always included when their profile has one."
         ),
+    )
+    accept_terms = serializers.BooleanField(
+        help_text=(
+            "Must be true: the publisher accepts the Carrot Mapping Registry "
+            "Terms (/registry/terms). Recorded on the import job."
+        ),
+    )
+    terms_version = serializers.CharField()
+
+    def validate_accept_terms(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError(
+                "You must accept the Carrot Mapping Registry Terms "
+                "(/registry/terms) to publish."
+            )
+        return value
+
+    def validate_terms_version(self, value: str) -> str:
+        if value != REGISTRY_TERMS_VERSION:
+            raise serializers.ValidationError(
+                "The Registry Terms have changed. Reload the page and review them before publishing."
+            )
+        return value
+
+
+class MappingSetWithdrawSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=2000,
+        help_text="Why the set is withdrawn; shown with the set.",
     )
 
 
@@ -116,11 +160,48 @@ class NextVersionsSerializer(serializers.Serializer):
     patch = serializers.CharField()
 
 
-class RegistryPublishVersionsSerializer(serializers.Serializer):
-    """The scan report's highest version and the next one per release type."""
+class RegistryPublishJobSerializer(serializers.Serializer):
+    """
+    A publish job's progress. error_message is omitted: it holds raw DAG errors.
 
+    series and mapping_set identify the version the job loaded, so a client
+    can link to it; both are null until the import has created it.
+    """
+
+    import_job_id = serializers.UUIDField(source="id")
+    status = serializers.ChoiceField(choices=ImportJobStatus.choices)
+    set_version = serializers.CharField(source="params.overrides.set_version")
+    series = serializers.SerializerMethodField()
+    mapping_set = serializers.SerializerMethodField()
+
+    @staticmethod
+    def _loaded_set(job: ImportJob) -> MappingSet | None:
+        # Cached on the job, as both fields read it.
+        if not hasattr(job, "_loaded_set"):
+            job._loaded_set = job.mapping_sets.only("pk", "series_id").first()
+        return job._loaded_set
+
+    @extend_schema_field(OpenApiTypes.UUID)
+    def get_series(self, obj) -> str | None:
+        loaded = self._loaded_set(obj)
+        return str(loaded.series_id) if loaded else None
+
+    @extend_schema_field(OpenApiTypes.UUID)
+    def get_mapping_set(self, obj) -> str | None:
+        loaded = self._loaded_set(obj)
+        return str(loaded.pk) if loaded else None
+
+
+class RegistryPublishVersionsSerializer(serializers.Serializer):
+    """
+    The scan report's highest version, the next one per release type, and
+    its latest publish job (the in-flight one, else the last to finish).
+    """
+
+    series_id = serializers.UUIDField(allow_null=True)
     latest_version = serializers.CharField(allow_null=True)
     next_versions = NextVersionsSerializer()
+    latest_job = RegistryPublishJobSerializer(allow_null=True)
 
 
 # ---------------------------------------------------------------------------
@@ -296,21 +377,31 @@ class MappingSetDetailSerializer(MappingSetListSerializer):
     subject_count = serializers.IntegerField(read_only=True)
     object_count = serializers.IntegerField(read_only=True)
     has_file = serializers.SerializerMethodField()
+    can_manage = serializers.SerializerMethodField(
+        help_text="Whether the caller may publish or withdraw this version."
+    )
 
     class Meta(MappingSetListSerializer.Meta):
         fields = MappingSetListSerializer.Meta.fields + [
             "sssom_version",
             "curie_map",
             "extra_metadata",
+            "withdrawn_at",
+            "withdrawal_reason",
             "import_job",
             "source_scan_report",
             "subject_count",
             "object_count",
             "has_file",
+            "can_manage",
         ]
 
     def get_has_file(self, obj) -> bool:
         return bool(obj.file_key)
+
+    def get_can_manage(self, obj) -> bool:
+        request = self.context.get("request")
+        return bool(request) and can_manage_version(request.user, obj)
 
 
 class MappingSerializer(serializers.ModelSerializer):

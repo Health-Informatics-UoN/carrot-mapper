@@ -1,8 +1,11 @@
 import { cn } from "@/lib/utils";
 
-interface InfoItemProps extends React.HTMLProps<HTMLHeadingElement> {
+interface InfoItemProps extends Omit<
+  React.HTMLProps<HTMLHeadingElement>,
+  "value"
+> {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
 }
 
 export const InfoItem: React.FC<InfoItemProps> = ({

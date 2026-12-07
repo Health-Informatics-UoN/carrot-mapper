@@ -1,27 +1,40 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { AlertCircle, CloudUpload } from "lucide-react";
+import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
   publishScanReportToRegistry,
+  type PublishStatus,
   type PublishToRegistryPayload,
+  type RegistryPublishJob,
   type RegistryPublishVersions,
   type ReleaseType,
 } from "@/api/registry";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DEFAULT_PUBLISH_LICENSE,
+  REGISTRY_TERMS_PATH,
+  REGISTRY_TERMS_VERSION,
+} from "@/constants/mapping-registry";
+import { PublishConsequences } from "./PublishConsequences";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
+import { RegistryStatusField } from "./RegistryStatusField";
 import { RegistryVersionField } from "./RegistryVersionField";
+import { Tooltips } from "@/components/core/Tooltips";
+import { mappingSetHref } from "@/lib/registry/urls";
 
 /* ---- Interfaces & Constants ---- */
 
@@ -29,6 +42,7 @@ import { RegistryVersionField } from "./RegistryVersionField";
 interface Props {
   scanReportId: string;
   onCancel: () => void;
+  onPublished: (job: RegistryPublishJob, status: PublishStatus) => void;
 }
 
 // Form values used to collect mapping set publication metadata.
@@ -38,21 +52,41 @@ interface FormValues {
   releaseType: ReleaseType | "";
   includeAuthorOrcidIds: boolean;
   license: string;
+  status: PublishStatus;
+  acceptTerms: boolean;
 }
 
 // Yup schema for validating required fields and input length.
 // The first publish is always 1.0.0, so a release type is only needed after it.
-const buildValidationSchema = (requireReleaseType: boolean) =>
+// The title is only entered on the first publish; new versions keep the set's title.
+const buildValidationSchema = (isNewVersion: boolean) =>
   Yup.object({
-    title: Yup.string()
-      .trim()
-      .max(500, "Title must be 500 characters or fewer.")
-      .required("Title is required."),
-    releaseType: requireReleaseType
+    title: isNewVersion
+      ? Yup.string()
+      : Yup.string()
+          .trim()
+          .max(500, "Title must be 500 characters or fewer.")
+          .required("Title is required."),
+    releaseType: isNewVersion
       ? Yup.string().required("Choose the kind of release.")
       : Yup.string(),
     license: Yup.string().required("License is required."),
+    acceptTerms: Yup.boolean().oneOf(
+      [true],
+      "You must accept the Registry Terms to publish.",
+    ),
   });
+
+// The version this publish creates: 1.0.0 for the first publish, else the
+// next version of the chosen release type (null until one is chosen).
+const publishVersion = (
+  versions: RegistryPublishVersions | null,
+  releaseType: ReleaseType | "",
+): string | null => {
+  if (!versions) return null;
+  if (versions.latest_version === null) return versions.next_versions.major;
+  return releaseType ? versions.next_versions[releaseType] : null;
+};
 
 /**
  * Form for publishing a Scan Report's mapping set to the Registry.
@@ -63,12 +97,15 @@ const buildValidationSchema = (requireReleaseType: boolean) =>
 export function PublishToRegistryForm({
   scanReportId,
   onCancel,
+  onPublished,
 }: Props) {
   // Stores API errors returned during publication.
   const [submitError, setSubmitError] = useState("");
 
   // The set's latest version and the version each release type would publish.
-  const [versions, setVersions] = useState<RegistryPublishVersions | null>(null);
+  const [versions, setVersions] = useState<RegistryPublishVersions | null>(
+    null,
+  );
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [versionsError, setVersionsError] = useState("");
   const isFirstPublish = versions?.latest_version === null;
@@ -84,12 +121,15 @@ export function PublishToRegistryForm({
         else setVersionsError(result.message);
       })
       .catch(() => {
-        if (active) setVersionsError("Could not load the mapping set's versions.");
+        if (active)
+          setVersionsError("Could not load the mapping set's versions.");
       })
       .finally(() => {
         if (active) setVersionsLoading(false);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [scanReportId]);
 
   const handleSubmit = async (values: FormValues) => {
@@ -103,13 +143,13 @@ export function PublishToRegistryForm({
       release_type: values.releaseType || "major",
       include_author_orcid_ids: values.includeAuthorOrcidIds,
       license: values.license,
+      status: values.status,
+      accept_terms: values.acceptTerms,
+      terms_version: REGISTRY_TERMS_VERSION,
     };
 
     try {
-      const result = await publishScanReportToRegistry(
-        scanReportId,
-        payload,
-      );
+      const result = await publishScanReportToRegistry(scanReportId, payload);
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -118,11 +158,14 @@ export function PublishToRegistryForm({
       }
 
       // Confirm that the publication job has been queued.
-      toast.success(`Publication of version ${result.job.set_version} queued.`, {
-        description: `Import job: ${result.job.import_job_id}`,
-      });
+      toast.success(
+        values.status === "DRAFT"
+          ? `Draft of version ${result.job.set_version} queued.`
+          : `Publication of version ${result.job.set_version} queued.`,
+        { description: `Import job: ${result.job.import_job_id}` },
+      );
 
-      onCancel();
+      onPublished(result.job, values.status);
     } catch {
       // Handle unexpected request or network failures.
       setSubmitError("Could not start publication. Please try again.");
@@ -137,7 +180,9 @@ export function PublishToRegistryForm({
         description: "",
         releaseType: "",
         includeAuthorOrcidIds: false,
-        license: "",
+        license: DEFAULT_PUBLISH_LICENSE,
+        acceptTerms: false,
+        status: "PUBLISHED",
       }}
       validationSchema={buildValidationSchema(!isFirstPublish)}
       onSubmit={handleSubmit}
@@ -153,71 +198,92 @@ export function PublishToRegistryForm({
         setFieldValue,
       }) => (
         <form onSubmit={submitForm} className="space-y-6">
-
           {/* Display version loading and publication errors returned by the backend. */}
           {(versionsError || submitError) && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertDescription>{submitError || versionsError}</AlertDescription>
+              <AlertDescription>
+                {submitError || versionsError}
+              </AlertDescription>
             </Alert>
           )}
 
-          {/* Mapping set title and description. */}
-          <section className="space-y-4 border-b border-border pb-3">
+          {/* Mapping set title and description - only required for the first publish. */}
+          {isFirstPublish && (
+            <section className="space-y-4 border-b border-border pb-3">
+              {/* Required mapping set title. */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="registry-title">
+                    Title <RequiredIndicator />
+                  </Label>
+                  <Tooltips
+                    content="The title of the mapping set. Only required for the first publish."
+                    side="right"
+                  />
+                </div>
+                <Input
+                  id="registry-title"
+                  name="title"
+                  value={values.title}
+                  onChange={handleChange}
+                  onBlur={handleBlur}
+                  aria-required="true"
+                  aria-invalid={!!(touched.title && errors.title)}
+                  aria-describedby={
+                    touched.title && errors.title
+                      ? "registry-title-error"
+                      : undefined
+                  }
+                  placeholder="Enter mapping set title"
+                />
 
-            {/* Required mapping set title. */}
-            <div className="space-y-2">
-              <Label htmlFor="registry-title">
-                Title <RequiredIndicator />
-              </Label>
+                {/* Show validation errors after the field has been touched. */}
+                {touched.title && errors.title && (
+                  <p
+                    id="registry-title-error"
+                    className="text-xs text-destructive"
+                  >
+                    {errors.title}
+                  </p>
+                )}
+              </div>
 
-              <Input
-                id="registry-title"
-                name="title"
-                value={values.title}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                aria-required="true"
-                aria-invalid={!!(touched.title && errors.title)}
-                aria-describedby={
-                  touched.title && errors.title
-                    ? "registry-title-error"
-                    : undefined
-                }
-                placeholder="Enter mapping set title"
-              />
+              {/* Optional mapping set description. */}
+              <div className="space-y-2">
+                <Label htmlFor="registry-description">Description</Label>
 
-              {/* Show validation errors after the field has been touched. */}
-              {touched.title && errors.title && (
-                <p
-                  id="registry-title-error"
-                  className="text-xs text-destructive"
-                >
-                  {errors.title}
-                </p>
-              )}
-            </div>
+                <Textarea
+                  id="registry-description"
+                  name="description"
+                  value={values.description}
+                  onChange={handleChange}
+                  rows={3}
+                  placeholder="Describe your mapping set..."
+                />
+              </div>
+            </section>
+          )}
 
-            {/* Optional mapping set description. */}
-            <div className="space-y-2">
-              <Label htmlFor="registry-description">
-                Description
-              </Label>
+          {/* Link to the already published mapping set's versions. */}
+          {!isFirstPublish && versions?.series_id && (
+            <p className="border-b border-border pb-3 text-sm text-muted-foreground">
+              This mapping set is already in the Registry.{" "}
+              <Link
+                href={mappingSetHref(versions.series_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+              >
+                View mapping set
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            </p>
+          )}
 
-              <Textarea
-                id="registry-description"
-                name="description"
-                value={values.description}
-                onChange={handleChange}
-                rows={3}
-                placeholder="Describe your mapping set..."
-              />
-            </div>
-          </section>
-
-          {/* Mapping set version, licence selection and ORCID preferences. */}
+          {/* Mapping set version, ORCID preferences, licence and status. */}
           <section className="-mt-2 space-y-4">
-
             {/*
               SemVer release type selector.
               The backend derives the version from the set's highest version.
@@ -233,31 +299,86 @@ export function PublishToRegistryForm({
                 setFieldValue("releaseType", value);
               }}
             />
-
-            {/*
-              Reusable licence selector.
-              Synchronises the selected SPDX ID with Formik state.
-            */}
-            <RegistryLicenseField
-              license={values.license}
-              validationError={
-                touched.license ? errors.license : undefined
-              }
-              onChange={(value) => {
-                setFieldValue("license", value);
-              }}
-            />
-
-            {/*
-              Reusable ORCID component.
-              Allows users to enable or disable inclusion of author ORCIDs.
-            */}
             <RegistryOrcidFields
               includeAuthorOrcidIds={values.includeAuthorOrcidIds}
               onIncludeChange={(value) => {
                 setFieldValue("includeAuthorOrcidIds", value);
               }}
             />
+            <RegistryLicenseField
+              license={values.license}
+              validationError={touched.license ? errors.license : undefined}
+              onChange={(value) => {
+                setFieldValue("license", value);
+              }}
+            />
+
+            {/*
+              Publish as soon as the import finishes, or keep a draft
+              to review and publish later from the Registry.
+            */}
+            <RegistryStatusField
+              status={values.status}
+              onChange={(value) => {
+                setFieldValue("status", value);
+              }}
+            />
+          </section>
+
+          {/* What publishing means, then the publisher accepts the terms. */}
+          <section className="space-y-4">
+            <PublishConsequences
+              version={publishVersion(versions, values.releaseType)}
+            />
+
+            <div className="space-y-2">
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="registry-accept-terms"
+                  name="acceptTerms"
+                  checked={values.acceptTerms}
+                  onCheckedChange={(checked) =>
+                    setFieldValue("acceptTerms", checked === true)
+                  }
+                  aria-required="true"
+                  aria-invalid={!!(touched.acceptTerms && errors.acceptTerms)}
+                  aria-describedby={
+                    touched.acceptTerms && errors.acceptTerms
+                      ? "registry-accept-terms-error"
+                      : undefined
+                  }
+                  className="mt-0.5"
+                />
+                <Label
+                  htmlFor="registry-accept-terms"
+                  className="block text-sm leading-snug font-normal"
+                >
+                  I confirm that I have the right to share these mappings under
+                  the selected licence, including any content from licensed
+                  vocabularies. I understand the implications of publishing and
+                  agree to the {/* New tab, so the form isn't lost. */}
+                  <a
+                    href={REGISTRY_TERMS_PATH}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium underline"
+                  >
+                    Registry Terms ↗
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                  . <RequiredIndicator />
+                </Label>
+              </div>
+              {touched.acceptTerms && errors.acceptTerms && (
+                <p
+                  id="registry-accept-terms-error"
+                  role="alert"
+                  className="text-xs text-destructive"
+                >
+                  {errors.acceptTerms}
+                </p>
+              )}
+            </div>
           </section>
 
           {/* Cancel and publication actions. */}
@@ -273,8 +394,18 @@ export function PublishToRegistryForm({
 
             {/* Prevent duplicate submissions, and publishing before the versions are known. */}
             <Button type="submit" disabled={isSubmitting || !versions}>
-              <CloudUpload className="size-4" />
-              {isSubmitting ? "Publishing..." : "Publish"}
+              {values.status === "DRAFT" ? (
+                <Save className="size-4" />
+              ) : (
+                <CloudUpload className="size-4" />
+              )}
+              {values.status === "DRAFT"
+                ? isSubmitting
+                  ? "Saving draft..."
+                  : "Save as draft"
+                : isSubmitting
+                  ? "Publishing..."
+                  : "Publish"}
             </Button>
           </DialogFooter>
         </form>

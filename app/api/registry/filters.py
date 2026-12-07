@@ -72,6 +72,13 @@ class MappingSetFilter(filters.FilterSet):
         method="filter_latest",
         help_text="Only the highest version of each set_uri (among the matching statuses).",
     )
+    mine = filters.BooleanFilter(
+        method="filter_mine",
+        help_text=(
+            "Only versions the caller published or whose mapping set they own. "
+            "Empty for anonymous callers."
+        ),
+    )
 
     class Meta:
         model = MappingSet
@@ -90,6 +97,20 @@ class MappingSetFilter(filters.FilterSet):
 
     def filter_creator_id(self, queryset, name, value):
         return queryset.filter(creator_ids__contains=[value])
+
+    def filter_mine(self, queryset, name, value):
+        if not value:
+            return queryset
+        user = getattr(self.request, "user", None)
+        if not (user and user.is_authenticated):
+            return queryset.none()
+        # The same ownership the visibility rules use (registry/permissions.py),
+        # without the admin override: "mine" is never everything.
+        return queryset.filter(
+            Q(publisher=user)
+            | Q(series__publisher=user)
+            | Q(import_job__submitted_by=user)
+        )
 
     def filter_latest(self, queryset, name, value):
         if not value:

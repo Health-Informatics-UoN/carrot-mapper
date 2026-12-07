@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import UploadedFile
 from django.db import connection, transaction
+from django.db.models import F, QuerySet
 from django.utils import timezone
 from mapping.models import MappingRule, ScanReport
 from rest_framework import status
@@ -18,11 +19,13 @@ from services.worker_service import get_worker_service
 
 from registry.models import (
     CARROT_MAPPING_SET_NAMESPACE,
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     MappingSet,
     MappingSetSeries,
     Origin,
+    Status,
 )
 from registry.validation import (
     ValidationReport,
@@ -90,15 +93,49 @@ def latest_set_version(scan_report: ScanReport) -> str | None:
         ) from e
 
 
+def _publish_jobs(scan_report: ScanReport) -> QuerySet[ImportJob]:
+    return ImportJob.objects.filter(
+        origin_id=Origin.CARROT_DIRECT_PUBLISH,
+        params__scan_report_id=scan_report.pk,
+    )
+
+
+def in_flight_publish_job(scan_report: ScanReport) -> ImportJob | None:
+    """The scan report's PENDING or RUNNING publish, if any (at most one)."""
+    return (
+        _publish_jobs(scan_report)
+        .filter(status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING])
+        .first()
+    )
+
+
+def latest_publish_job(scan_report: ScanReport) -> ImportJob | None:
+    """The in-flight publish, else the one that finished most recently."""
+    return in_flight_publish_job(scan_report) or (
+        _publish_jobs(scan_report)
+        .order_by(F("finished_at").desc(nulls_last=True))
+        .first()
+    )
+
+
 def next_versions(scan_report: ScanReport) -> dict[str, Any]:
-    """The latest version and the version each release type would publish."""
+    """
+    The set's series id (None before the first publish), its latest version
+    and the version each release type would publish.
+    """
     latest = latest_set_version(scan_report)
     return {
+        "series_id": MappingSetSeries.objects.filter(
+            set_uri=scan_report_set_uri(scan_report)
+        )
+        .values_list("id", flat=True)
+        .first(),
         "latest_version": latest,
         "next_versions": {
             release_type: bump(latest, release_type)
             for release_type in ReleaseType.values
         },
+        "latest_job": latest_publish_job(scan_report),
     }
 
 
@@ -148,12 +185,30 @@ def submit_direct_publish(
                 }
             )
 
+        # A blank title or description keeps the set's first version's.
+        title = metadata.get("title", "")
+        description = metadata.get("description", "")
+        first = (
+            MappingSet.objects.filter(series=series)
+            .order_by("created_at")
+            .values("title", "description")
+            .first()
+            if series is not None
+            else None
+        )
+        if first is not None:
+            title, description = first["title"], first["description"]
+        elif not title:
+            raise ValidationError(
+                {"title": ["A title is required for the first publish."]}
+            )
+
         set_version = bump(latest_set_version(scan_report), metadata["release_type"])
         overrides = {
             "set_uri": set_uri,
             "set_version": set_version,
-            "title": metadata["title"],
-            "description": metadata.get("description", ""),
+            "title": title,
+            "description": description,
             "license": metadata["license"].pk,
             "status": metadata["status"],
             "include_author_orcid_ids": metadata.get("include_author_orcid_ids", False),
@@ -170,11 +225,7 @@ def submit_direct_publish(
 
         # One publish per scan report at a time: the next version is derived
         # from the loaded ones, so a second publish would get the same number.
-        in_flight = ImportJob.objects.filter(
-            origin_id=Origin.CARROT_DIRECT_PUBLISH,
-            status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING],
-            params__scan_report_id=scan_report.pk,
-        ).first()
+        in_flight = in_flight_publish_job(scan_report)
         if in_flight:
             if in_flight.params.get("overrides") == overrides:
                 return in_flight, False
@@ -195,10 +246,14 @@ def submit_direct_publish(
             "mapper_version": mapper_version,
             "overrides": overrides,
         }
+        # The serializer only lets a publish through once the user has
+        # accepted the terms. Kept out of overrides, which go to the DAG.
         job = ImportJob.objects.create(
             submitted_by=user,
             origin_id=Origin.CARROT_DIRECT_PUBLISH,
             params=params,
+            terms_version=REGISTRY_TERMS_VERSION,
+            terms_accepted_at=timezone.now(),
         )
 
     # Triggered after commit so the DAG can always see the job row.
@@ -214,6 +269,70 @@ def submit_direct_publish(
     )
 
     return job, True
+
+
+def _lock_finished_mapping_set(mapping_set_id) -> MappingSet:
+    """
+    Lock a set whose import has finished, for a status change. Call in a
+    transaction.
+
+    The registry_import DAG writes the set's status while the job runs, so a
+    set is only ours to change once the job has SUCCEEDED. finalize updates the
+    set and the job in one transaction, so the job is read after taking the
+    lock, to see the result of a finalize that held it.
+    """
+    mapping_set = MappingSet.objects.select_for_update().get(pk=mapping_set_id)
+    if mapping_set.import_job_id:
+        job_status = (
+            ImportJob.objects.filter(pk=mapping_set.import_job_id)
+            .values_list("status", flat=True)
+            .first()
+        )
+        if job_status != ImportJobStatus.SUCCEEDED:
+            raise PublishConflict(
+                {"detail": "This mapping set's import has not finished."}
+            )
+    return mapping_set
+
+
+def publish_mapping_set(mapping_set_id, user: User) -> None:
+    """DRAFT -> PUBLISHED. Raises PublishConflict (409) from any other state."""
+    with transaction.atomic():
+        mapping_set = _lock_finished_mapping_set(mapping_set_id)
+        if mapping_set.status_id != Status.DRAFT:
+            raise PublishConflict(
+                {"detail": "Only a draft mapping set can be published."}
+            )
+        mapping_set.status_id = Status.PUBLISHED
+        mapping_set.published_at = timezone.now()
+        mapping_set.save(update_fields=["status", "published_at"])
+    logger.info("User %s published mapping set %s", user.pk, mapping_set_id)
+
+
+def withdraw_mapping_set(mapping_set_id, user: User, reason: str) -> None:
+    """
+    PUBLISHED -> WITHDRAWN. The set stays resolvable by id but leaves search.
+    Raises PublishConflict (409) from any other state.
+    """
+    with transaction.atomic():
+        mapping_set = _lock_finished_mapping_set(mapping_set_id)
+        if mapping_set.status_id != Status.PUBLISHED:
+            raise PublishConflict(
+                {"detail": "Only a published mapping set can be withdrawn."}
+            )
+        mapping_set.status_id = Status.WITHDRAWN
+        mapping_set.withdrawn_at = timezone.now()
+        mapping_set.withdrawn_by = user
+        mapping_set.withdrawal_reason = reason
+        mapping_set.save(
+            update_fields=[
+                "status",
+                "withdrawn_at",
+                "withdrawn_by",
+                "withdrawal_reason",
+            ]
+        )
+    logger.info("User %s withdrew mapping set %s", user.pk, mapping_set_id)
 
 
 def _fail_unstarted_job(job: ImportJob) -> None:

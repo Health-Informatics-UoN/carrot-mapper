@@ -16,6 +16,7 @@ import {
   athenaUrl,
   conceptId,
   formatDate,
+  formatDateTime,
   justificationLabel,
   orDash,
   predicateLabel,
@@ -26,6 +27,7 @@ import { mappingSetVersionHref } from "@/lib/registry/urls";
 import type { Mapping, MappingSetDetail } from "@/types/mapping-registry";
 import { CurieMap } from "./curie-map";
 import { Detail } from "./detail";
+import { LicenseLink } from "./license-link";
 import { BackToResultsLink } from "./back-to-results-link";
 import { NewerVersionAlert } from "./newer-version-alert";
 import { Section, optional, slotValue } from "./mapping-details-helpers";
@@ -170,7 +172,7 @@ export function MappingDetails({
             ["Author labels", mapping.author_labels.join("|")],
             ["Creator IDs", mapping.creator_ids.join("|")],
             ["Creator labels", mapping.creator_labels.join("|")],
-            ["Publication date", mapping.publication_date ?? ""],
+            ["Publication date", formatDate(mapping.publication_date)],
             ["Mapping source", mapping.mapping_source],
             ["Mapping provider", mapping.mapping_provider],
             ["Comment", mapping.comment],
@@ -245,11 +247,11 @@ export function MappingDetails({
             <Detail label="Version" value={mapping.mapping_set.set_version} />
             <Detail
               label="License"
-              value={orDash(mapping.mapping_set.license)}
+              value={<LicenseLink license={mapping.mapping_set.license} />}
             />
             <Detail
               label="Published on"
-              value={formatDate(mapping.mapping_set.published_at)}
+              value={formatDateTime(mapping.mapping_set.published_at)}
             />
             <Detail
               label="Mapping set ID"

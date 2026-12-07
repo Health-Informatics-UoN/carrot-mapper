@@ -64,7 +64,7 @@ get_origins_query = "SELECT id FROM registry_origin"
 # The registry's CURIE prefixes (registry.models.Prefix)
 get_prefixes_query = "SELECT prefix, namespace FROM registry_prefix"
 
-# registry_license is filled by the license_sync DAG (SPDX License List)
+# registry_license is the open-licence allowlist seeded by the API migrations
 get_license_iri_query = """
     SELECT license_iri FROM registry_license WHERE id = %(license_id)s
 """

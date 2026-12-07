@@ -24,7 +24,7 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import GenericAPIView, ListAPIView, RetrieveAPIView
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from services.storage_service import StorageService
@@ -48,6 +48,7 @@ from registry.models import (
     Status,
 )
 from registry.permissions import (
+    CanManageMappingSetVersion,
     published_mappings,
     published_terms,
     visible_import_jobs,
@@ -62,6 +63,7 @@ from registry.serializers import (
     MappingSetDetailSerializer,
     MappingSetListSerializer,
     MappingSetSeriesSerializer,
+    MappingSetWithdrawSerializer,
     PredicateSerializer,
     RegistryImportAcceptedSerializer,
     RegistryPublishVersionsSerializer,
@@ -72,10 +74,15 @@ from registry.serializers import (
     TermSerializer,
 )
 from registry.services import (
+    (
     UploadRejected,
     dry_run_upload,
     next_versions,
+    publish_mapping_set,
+   
     submit_direct_publish,
+    withdraw_mapping_set,
+),
     submit_upload,
 )
 
@@ -93,12 +100,12 @@ MAX_IDEMPOTENCY_KEY_LENGTH = 255
 
 class ScanReportRegistryPublishView(ScanReportPermissionMixin, GenericAPIView):
     """
-    Publish a scan report's mappings to the Carrot Mappings Registry.
+    Publish a scan report's mappings to the Carrot Mapping Registry.
 
-    GET returns the set's latest version and the version each release type
-    would publish. POST (edit or admin rights on the scan report) publishes
-    the next version of the chosen release type. The import runs
-    asynchronously: the response carries the ImportJob id to poll.
+    GET returns the set's latest version, the version each release type
+    would publish, and the scan report's latest publish job. POST (edit or
+    admin rights on the scan report) publishes the next version of the chosen
+    release type. The import runs asynchronously: poll GET for its status.
     """
 
     queryset = ScanReport.objects.all()
@@ -136,6 +143,73 @@ class ScanReportRegistryPublishView(ScanReportPermissionMixin, GenericAPIView):
             ).data,
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class MappingSetStatusView(GenericAPIView):
+    """
+    Base for the endpoints that move a version of a mapping set through its
+    lifecycle. 404 if the caller may not see the version, or it isn't in the
+    URL's set.
+    """
+
+    serializer_class = MappingSetDetailSerializer
+    permission_classes = [IsAuthenticated, CanManageMappingSetVersion]
+    http_method_names = ["post"]
+
+    def get_queryset(self):
+        return version_detail_queryset(self)
+
+    def updated_response(self) -> Response:
+        return Response(
+            self.get_serializer(self.get_queryset().get(pk=self.kwargs["pk"])).data
+        )
+
+
+class MappingSetPublishView(MappingSetStatusView):
+    """
+    Publish a draft mapping set. For its publisher, the owner of its mapping set, and registry admins.
+    """
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: MappingSetDetailSerializer,
+            409: OpenApiResponse(
+                description="Not a draft, or its import has not finished."
+            ),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        mapping_set = self.get_object()
+        publish_mapping_set(mapping_set.pk, request.user)
+        return self.updated_response()
+
+
+class MappingSetWithdrawView(MappingSetStatusView):
+    """
+    Withdraw a published mapping set. For its publisher, the owner of its mapping set, and registry admins.
+
+    The set stays available by id and for download, with the reason given, but
+    leaves default listings and search. Sets are never deleted.
+    """
+
+    @extend_schema(
+        request=MappingSetWithdrawSerializer,
+        responses={
+            200: MappingSetDetailSerializer,
+            409: OpenApiResponse(
+                description="Not published, or its import has not finished."
+            ),
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        mapping_set = self.get_object()
+        serializer = MappingSetWithdrawSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        withdraw_mapping_set(
+            mapping_set.pk, request.user, serializer.validated_data["reason"]
+        )
+        return self.updated_response()
 
 
 class ImportValidateView(GenericAPIView):
@@ -356,6 +430,19 @@ class MappingSetSeriesDetailView(PublicReadMixin, RetrieveAPIView):
         )
 
 
+def version_detail_queryset(view) -> QuerySet[MappingSet]:
+    """The versions of the URL's series ``view``'s user may see, with counts."""
+    return (
+        visible_versions_of_series(view)
+        .select_related("import_job", "series")
+        .annotate(
+            mapping_count=_count_mappings(),
+            subject_count=_count_mappings("subject", distinct=True),
+            object_count=_count_mappings("object", distinct=True),
+        )
+    )
+
+
 class MappingSetDetailView(PublicReadMixin, RetrieveAPIView):
     """One version of a mapping set: metadata, curie_map, counts and provenance."""
 
@@ -555,14 +642,8 @@ class MappingJustificationListView(PublicReadMixin, ListAPIView):
     queryset = MappingJustification.objects.order_by("justification_id")
 
 
-class LicenseListView(ListAPIView):
-    """
-    List all registry licences for authenticated
-    users.
-
-    Note: Consider using Pagination for large
-    sets of licences in the future.
-    """
+class LicenseListView(PublicReadMixin, ListAPIView):
+    """Licences a mapping set can be published under (unpaginated)."""
 
     queryset = License.objects.filter(is_deprecated=False).order_by("label", "id")
     serializer_class = LicenseSerializer
