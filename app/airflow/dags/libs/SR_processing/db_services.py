@@ -1,6 +1,7 @@
 import logging
 import time
 from collections import defaultdict
+from contextlib import closing
 from typing import Any, Dict, List, Tuple
 
 from libs.db import pg_hook
@@ -11,6 +12,7 @@ from libs.settings import (
     AIRFLOW_DEBUG_MODE,
     TEMP_TABLE_CLEANUP_DELAY,
 )
+from libs.SR_processing.helpers import read_sheet_values
 from libs.utils import update_job_status
 from openpyxl.worksheet.worksheet import Worksheet
 
@@ -29,18 +31,22 @@ def create_field_entries(
         The ID of the newly created field
     """
     try:
+        rows = read_sheet_values(worksheet)
+        # Two blank rows past the end, as iter_rows(max_row=max_row + 2) gave
+        blank_row = (None,) * (len(rows[0]) if rows else 0)
+        fields = []
         previous_row_value = None
-        for row in worksheet.iter_rows(min_row=2, max_row=worksheet.max_row + 2):
+        for row in rows[1:] + [blank_row, blank_row]:
             # Guard against unnecessary rows beyond the last true row with contents
             if (previous_row_value is None or previous_row_value == "") and (
-                row[0].value is None or row[0].value == ""
+                row[0] is None or row[0] == ""
             ):
                 break
-            previous_row_value = row[0].value
+            previous_row_value = row[0]
 
             # If the row is not empty, then it is a field in a table
-            if row[0].value != "" and row[0].value is not None:
-                current_table_name = row[0].value
+            if row[0] != "" and row[0] is not None:
+                current_table_name = row[0]
                 # table_pair[0] is table name, table_pair[1] is table id
                 table = next(
                     table_pair
@@ -49,20 +55,27 @@ def create_field_entries(
                 )
 
                 # Extract values from the row, handling possible None values
-                field_name = str(row[1].value) if row[1].value is not None else ""
-                description = str(row[2].value) if row[2].value is not None else ""
-                type_column = str(row[3].value) if row[3].value is not None else ""
+                field_name = str(row[1]) if row[1] is not None else ""
+                description = str(row[2]) if row[2] is not None else ""
+                type_column = str(row[3]) if row[3] is not None else ""
 
-                pg_hook.run(
-                    create_fields_query,
-                    parameters={
+                fields.append(
+                    {
                         # table[1] is table id
                         "scan_report_table_id": table[1],
                         "name": field_name,  # NOTE: without BOM removal to keep the consistency with Azure functions
                         "description_column": description,
                         "type_column": type_column,
-                    },
+                    }
                 )
+
+        # Insert every field over one connection, in sheet order, rather than
+        # opening a new connection per field (thousands for a large scan report).
+        if fields:
+            with closing(pg_hook.get_conn()) as conn:
+                with conn.cursor() as cursor:
+                    cursor.executemany(create_fields_query, fields)
+                conn.commit()
 
     except Exception as e:
         logging.error(f"Error creating field entry: {str(e)}")
@@ -123,6 +136,9 @@ def update_temp_data_dictionary_table(
                                     d["value_description"],
                                 )
                             )
+                    # Give the planner statistics for the new table (see
+                    # create_temp_field_values_table)
+                    cursor.execute(f"ANALYZE temp_data_dictionary_{scan_report_id}")
                     conn.commit()
 
         logging.info(
@@ -204,6 +220,12 @@ def create_temp_field_values_table(
                             copy.write_row(
                                 (d["field_name"], d["value"], d["frequency"])
                             )
+                    # Without statistics, the planner assumes this freshly loaded
+                    # table is tiny and nested-loop joins it to the data dictionary
+                    # when creating the values: hundreds of millions of comparisons
+                    # (tens of seconds per table) until autovacuum gets round to
+                    # analyzing it.
+                    cursor.execute(f"ANALYZE temp_field_values_{table_id}")
                     conn.commit()
 
     except Exception as e:

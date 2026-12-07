@@ -8,6 +8,7 @@ wait-for-it ${DB_HOST}:${DB_PORT} -- echo "Database is ready! Listening on ${DB_
 python manage.py airflow_schema_creation
 python manage.py collectstatic --noinput
 python manage.py migrate
+python manage.py omop_index_creation
 python manage.py automatic_seeding_data
 python manage.py default_super_user
 python manage.py automatic_queue_and_containers_creation
