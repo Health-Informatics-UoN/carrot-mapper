@@ -17,10 +17,8 @@ from registry.models import (
     MappingSet,
     MappingSetSeries,
     Origin,
-    Prefix,
     Status,
 )
-from registry.validation import MAX_SAMPLE_ROWS, RESERVED_PREFIXES
 from rest_framework.test import APIClient
 
 BASE = "/api/v2/registry/imports/"
@@ -35,10 +33,12 @@ def sssom(
     curie_map=None,
     rows=None,
     header=HEADER,
+    title="A set",
+    description=None,
 ):
     curie_map = curie_map or {
         "EX": "https://example.org/ex/",
-        "OMOP": RESERVED_PREFIXES["OMOP"],
+        "OMOP": "https://athena.ohdsi.org/search-terms/terms/",
     }
     lines = ["#curie_map:"]
     lines += [f"#  {name}: {namespace}" for name, namespace in curie_map.items()]
@@ -48,7 +48,10 @@ def sssom(
         lines.append(f"#mapping_set_version: {version}")
     if license_iri:
         lines.append(f"#license: {license_iri}")
-    lines.append("#mapping_set_title: A set")
+    if title:
+        lines.append(f"#mapping_set_title: {title}")
+    if description:
+        lines.append(f"#mapping_set_description: {description}")
     lines.append(header)
     if rows is None:
         rows = ["EX:1\tskos:exactMatch\tOMOP:2\tsemapv:ManualMappingCuration\t0.5"]
@@ -144,7 +147,7 @@ class TestValidate(UploadTestBase):
         self.assertEqual(r.data["set_version"], "1.0.0")
         self.assertEqual(r.data["title"], "A set")
         self.assertEqual(r.data["license"], "CC-BY-4.0")
-        self.assertEqual(r.data["rows_checked"], 1)
+        self.assertEqual(r.data["description"], "")
         self.assertFalse(ImportJob.objects.exists())
         self.storage.upload_file.assert_not_called()
         self.worker.trigger_registry_import.assert_not_called()
@@ -171,12 +174,29 @@ class TestValidate(UploadTestBase):
         self.assertTrue(r.data["valid"], r.data["issues"])
         self.assertIn("byte_order_mark", self.codes(r, "warning"))
 
-    def test_metadata_problems(self):
-        self.assert_rejected(b"#a: [\nsubject_id\n", "invalid_metadata")
-        self.assert_rejected(b"#- a\nsubject_id\n", "invalid_metadata")
+    def test_required_metadata(self):
+        self.assert_rejected(sssom(set_uri=None), "missing_metadata_slot")
         self.assert_rejected(sssom(version=None), "missing_metadata_slot")
         self.assert_rejected(sssom(license_iri=None), "missing_metadata_slot")
+        self.assert_rejected(sssom(title=None), "missing_metadata_slot")
+        self.assert_rejected(sssom(title="'   '"), "missing_metadata_slot")
         self.assert_rejected(sssom(set_uri="https://x/" + "a" * 500), "value_too_long")
+        self.assert_rejected(sssom(title="t" * 501), "value_too_long")
+        self.assert_rejected(b"#a: [\nsubject_id\n", "invalid_metadata")
+        self.assert_rejected(b"#- a\nsubject_id\n", "invalid_metadata")
+
+    def test_description_is_optional_text(self):
+        self.assertEqual(self.validate(sssom()).data["description"], "")
+        r = self.validate(sssom(description="Mappings for the X study"))
+        self.assertTrue(r.data["valid"], r.data["issues"])
+        self.assertEqual(r.data["description"], "Mappings for the X study")
+        self.assert_rejected(sssom(description="[a, b]"), "invalid_metadata")
+
+    def test_mappings_table_is_left_to_the_dag(self):
+        r = self.validate(sssom(rows=["broken", "NOPE:1\tskos:madeUp"]))
+        self.assertTrue(r.data["valid"], r.data["issues"])
+        r = self.validate(sssom(header="not\ta\tvalid\theader", rows=[]))
+        self.assertTrue(r.data["valid"], r.data["issues"])
 
     def test_yaml_aliases_are_refused(self):
         content = b"#a: &x [1]\n#b: *x\n" + sssom()
@@ -209,80 +229,6 @@ class TestValidate(UploadTestBase):
             with self.subTest(version=version):
                 self.assert_rejected(sssom(version=version), code)
         self.assertTrue(self.validate(sssom(version='"1.10.0"')).data["valid"])
-
-    def test_namespace_rules(self):
-        for curie_map, code in (
-            ({"EX": "banana"}, "invalid_namespace"),
-            ({"EX": "ftp://example.org/"}, "invalid_namespace"),
-            ({"EX": "http://[broken"}, "invalid_namespace"),
-            ({"EX": "https://x/" + "a" * 1000}, "value_too_long"),
-            ({"skos": "https://example.org/"}, "builtin_prefix_redefined"),
-            ({"carrot": "https://example.org/"}, "prefix_conflict"),
-            ({"SNOMED": "https://example.org/snomed/"}, "prefix_conflict"),
-            ({"not valid": "https://example.org/"}, "invalid_curie_map"),
-        ):
-            with self.subTest(code=code, curie_map=curie_map):
-                self.assert_rejected(sssom(curie_map=curie_map), code)
-
-    def test_registered_prefix_cannot_be_rebound_by_a_used_curie(self):
-        Prefix.objects.create(prefix="EX", namespace="https://elsewhere.org/")
-        self.assert_rejected(sssom(), "prefix_conflict")
-
-    def test_registered_namespace_may_use_another_name(self):
-        Prefix.objects.create(prefix="canon", namespace="https://example.org/ex/")
-        self.assertTrue(self.validate(sssom()).data["valid"])
-
-    def test_header_problems(self):
-        self.assert_rejected(
-            sssom(header="subject_id\tpredicate_id\tobject_id", rows=[]),
-            "missing_column",
-        )
-        self.assert_rejected(
-            sssom(header=HEADER + "\tconfidence", rows=[]), "duplicate_column"
-        )
-        self.assert_rejected(sssom(rows=[]), "no_mappings")
-
-    def test_unknown_column_is_a_warning(self):
-        row = "EX:1\tskos:exactMatch\tOMOP:2\tsemapv:ManualMappingCuration\t0.5\tx"
-        r = self.validate(sssom(header=HEADER + "\tmy_column", rows=[row]))
-        self.assertTrue(r.data["valid"], r.data["issues"])
-        self.assertIn("unknown_column", self.codes(r, "warning"))
-
-    def test_row_problems_report_their_line(self):
-        good = ["EX:1", "skos:exactMatch", "OMOP:2", "semapv:ManualMappingCuration"]
-        for index, value, confidence, code in (
-            (0, "", "0.5", "missing_value"),
-            (0, "no-prefix", "0.5", "invalid_curie"),
-            (0, "NOPE:1", "0.5", "undeclared_prefix"),
-            (1, "skos:madeUp", "0.5", "unknown_predicate"),
-            (3, "semapv:MadeUp", "0.5", "unknown_justification"),
-            (0, "EX:1", "high", "invalid_number"),
-            (0, "EX:1", "1.5", "schema_violation"),
-        ):
-            with self.subTest(code=code):
-                values = list(good)
-                values[index] = value
-                row = "\t".join(values + [confidence])
-                r = self.assert_rejected(sssom(rows=[row]), code)
-                issue = next(i for i in r.data["issues"] if i["code"] == code)
-                self.assertEqual(issue["line"], 9)
-
-    def test_wrong_length_and_duplicate_rows(self):
-        self.assert_rejected(sssom(rows=["EX:1\tskos:exactMatch"]), "row_length")
-        row = "EX:1\tskos:exactMatch\tOMOP:2\tsemapv:ManualMappingCuration\t0.5"
-        self.assert_rejected(sssom(rows=[row, row]), "duplicate_mapping")
-
-    def test_only_the_first_rows_are_checked(self):
-        row = "EX:{}\tskos:exactMatch\tOMOP:2\tsemapv:ManualMappingCuration\t0.5"
-        rows = [row.format(i) for i in range(MAX_SAMPLE_ROWS)] + ["broken"]
-        r = self.validate(sssom(rows=rows))
-        self.assertTrue(r.data["valid"], r.data["issues"][:3])
-        self.assertEqual(r.data["rows_checked"], MAX_SAMPLE_ROWS)
-
-    def test_issue_list_is_capped(self):
-        r = self.validate(sssom(rows=["broken"] * 500))
-        self.assertLessEqual(len(r.data["issues"]), 201)
-        self.assertIn("issues_truncated", self.codes(r, "warning"))
 
     def test_license_matching(self):
         for iri in (
@@ -335,14 +281,6 @@ class TestValidate(UploadTestBase):
         uri = f"https://carrot.ac.uk/registry/mapping-sets/{uuid.uuid4()}"
         self.assertTrue(self.validate(sssom(set_uri=uri)).data["valid"])
 
-    def test_reserved_prefixes_match_the_seeded_rows(self):
-        seeded = dict(
-            Prefix.objects.filter(prefix__in=RESERVED_PREFIXES).values_list(
-                "prefix", "namespace"
-            )
-        )
-        self.assertEqual(seeded, RESERVED_PREFIXES)
-
 
 class TestUpload(UploadTestBase):
     def test_accepted_upload_is_stored_and_started(self):
@@ -378,6 +316,14 @@ class TestUpload(UploadTestBase):
             }
         )
 
+    def test_invalid_metadata_is_rejected_with_its_issues(self):
+        r = self.upload(sssom(version='"v1"'))
+        self.assertEqual(r.status_code, 400)
+        self.assertIs(r.data["valid"], False)
+        self.assertIn("invalid_set_version", self.codes(r))
+        self.assertFalse(ImportJob.objects.exists())
+        self.storage.upload_file.assert_not_called()
+
     def test_draft_can_be_requested(self):
         self.assertEqual(self.upload(status=Status.DRAFT).status_code, 202)
         conf = self.worker.trigger_registry_import.call_args.args[0]
@@ -395,24 +341,6 @@ class TestUpload(UploadTestBase):
                 self.assertEqual(r.status_code, 400)
                 self.assertIn(field, r.data)
         self.assertFalse(ImportJob.objects.exists())
-
-    def test_missing_set_id_is_a_warning(self):
-        r = self.validate(sssom(set_uri=None))
-        self.assertTrue(r.data["valid"], r.data["issues"])
-        self.assertEqual(r.data["set_uri"], "")
-        self.assertIn("mapping_set_id_not_in_file", self.codes(r, "warning"))
-
-    def test_uploads_without_a_set_id_are_separate_sets(self):
-        first = self.upload(sssom(set_uri=None))
-        self.assertEqual(first.status_code, 202, first.data)
-        repeat = self.upload(sssom(set_uri=None))
-        self.assertEqual(repeat.data["import_job_id"], first.data["import_job_id"])
-        other = self.upload(sssom(set_uri=None, version='"2.0.0"'))
-        self.assertEqual(other.status_code, 202)
-        self.assertNotEqual(other.data["import_job_id"], first.data["import_job_id"])
-        self.client.force_authenticate(self.other)
-        self.assertEqual(self.upload(sssom(set_uri=None)).status_code, 202)
-        self.assertEqual(ImportJob.objects.count(), 3)
 
     def test_set_without_a_publisher_is_not_owned(self):
         self.make_set(publisher=None, version="0.9.0")
@@ -437,14 +365,6 @@ class TestUpload(UploadTestBase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("license_not_allowed", self.codes(r))
         self.assertFalse(ImportJob.objects.exists())
-
-    def test_invalid_file_is_rejected_with_its_issues(self):
-        r = self.upload(sssom(rows=["broken"]))
-        self.assertEqual(r.status_code, 400)
-        self.assertIs(r.data["valid"], False)
-        self.assertIn("row_length", self.codes(r))
-        self.assertFalse(ImportJob.objects.exists())
-        self.storage.upload_file.assert_not_called()
 
     def test_identity_conflicts_are_409(self):
         self.make_set(publisher=self.user)

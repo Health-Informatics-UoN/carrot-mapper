@@ -160,7 +160,7 @@ class RegistryUploadValidationSerializer(serializers.Serializer):
     set_version = serializers.CharField()
     title = serializers.CharField()
     license = serializers.CharField(allow_null=True)
-    rows_checked = serializers.IntegerField()
+    description = serializers.CharField(allow_blank=True)
 
 
 class RegistryUploadAcceptedSerializer(serializers.Serializer):

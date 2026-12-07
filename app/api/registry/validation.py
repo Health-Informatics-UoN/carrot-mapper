@@ -1,27 +1,29 @@
 """
-Quick validation of an uploaded SSSOM/TSV file, run inside the request.
+Quick validation of an uploaded SSSOM/TSV file's metadata, run inside the
+request.
 
-This gives fast feedback on the mistakes people actually make, reading the
-metadata block and only the first rows. The registry_import DAG still checks
-every row against the SSSOM schema: an error here is always an error there
-(apart from the upload limits below and YAML aliases), but a file that passes
-here can still fail there. The rules and issue codes follow the DAG's
-``libs/registry_import/full_validate_and_load_checks.py``, which this API cannot
-import, so keep the two in step.
+Only the YAML metadata block is checked: the file itself, the set's id,
+version, title and license, and whether the uploader may add this version to
+the set. These are the mistakes uploaders make most often, they need the
+database, and they give the preview the upload UI shows. The mappings table
+(its columns, prefixes and every row) is left to the registry_import DAG,
+which checks the whole file, so a file that passes here can still fail there.
+
+The version, license and set-identity rules and their issue codes follow the
+DAG's ``libs/registry_import/full_validate_and_load_checks.py`` and
+``set_versions.py``, which this API cannot import, so keep the two in step.
+Requiring a mapping_set_title and a mapping_set_id is the upload API's own
+rule: the DAG falls back to the set id as the title, and to a new Carrot set id.
 """
 
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import re
-import sys
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
-from urllib.parse import urlsplit
 
 import yaml
 from django.conf import settings
@@ -35,18 +37,13 @@ from registry.models import (
     ImportJob,
     ImportJobStatus,
     License,
-    MappingJustification,
     MappingSet,
     MappingSetSeries,
-    Predicate,
-    Prefix,
 )
 
 ERROR = "error"
 WARNING = "warning"
 
-# How many mapping rows are checked here; the DAG checks them all.
-MAX_SAMPLE_ROWS = 1000
 MAX_ISSUES = 200
 # YAML is slow to parse, so a metadata block can't be as large as the file.
 MAX_METADATA_BYTES = 1024 * 1024
@@ -64,44 +61,6 @@ CONFLICT_CODES = frozenset(
     }
 )
 
-BUILTIN_PREFIXES = {
-    "owl": "http://www.w3.org/2002/07/owl#",
-    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
-    "semapv": "https://w3id.org/semapv/vocab/",
-    "skos": "http://www.w3.org/2004/02/skos/core#",
-    "sssom": "https://w3id.org/sssom/",
-    "xsd": "http://www.w3.org/2001/XMLSchema#",
-    "linkml": "https://w3id.org/linkml/",
-}
-# The subjects of Carrot's vocabulary ("V") mappings, e.g. ICD10:Z99.1: the
-# rules exporter's VOCABULARY_PREFIXES, seeded by migration 0011.
-VOCABULARY_FALLBACK_IRI = "https://carrot.ac.uk/registry/vocabularies/"
-VOCABULARY_PREFIXES = {
-    "SNOMED": "http://snomed.info/id/",
-    "ICD10": "https://icd.who.int/browse10/2019/en#/",
-    "ICD10CM": "https://www.icd10data.com/search?s=",
-    "ICD9CM": "http://icd9cm.chrisendres.com/index.php?action=search&srchtext=",
-    "LOINC": "https://loinc.org/",
-    "RxNorm": "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=",
-    "ATC": "http://www.whocc.no/atc_ddd_index/?code=",
-    "MeSH": "http://id.nlm.nih.gov/mesh/",
-    "HCPCS": "http://purl.bioontology.org/ontology/HCPCS/",
-    "CPT4": "https://www.aapc.com/codes/cpt-codes/",
-    "NDC": "http://www.hipaaspace.com/Medical_Billing/Coding/National.Drug.Codes/",
-    "Read": f"{VOCABULARY_FALLBACK_IRI}Read/",
-    "OPCS4": f"{VOCABULARY_FALLBACK_IRI}OPCS4/",
-    "ICDO3": f"{VOCABULARY_FALLBACK_IRI}ICDO3/",
-    "dmd": f"{VOCABULARY_FALLBACK_IRI}dm%2Bd/",
-}
-RESERVED_PREFIXES = {
-    **BUILTIN_PREFIXES,
-    **VOCABULARY_PREFIXES,
-    "carrot": "https://carrot.ac.uk/registry/terms/",
-    "OMOP": "https://athena.ohdsi.org/search-terms/terms/",
-    "orcid": "https://orcid.org/",
-    "oboInOwl": "http://www.geneontology.org/formats/oboInOwl#",
-}
 
 # Set versions, as in the DAG's libs/registry_import/set_versions.py: SemVer or
 # an ISO date, the same scheme for every version of a set_uri, each new version
@@ -112,75 +71,22 @@ VERSION_FORMAT_HINT = (
     "SemVer MAJOR.MINOR.PATCH (e.g. 1.0.0) or an ISO date (YYYY-MM-DD)"
 )
 
-NCNAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
-CURIE = re.compile(r"^(?P<prefix>[A-Za-z_][A-Za-z0-9_.\-]*):(?P<local>.*)$")
 
-REQUIRED_COLUMNS = ("subject_id", "predicate_id", "object_id", "mapping_justification")
-# mapping_set_id may be absent: the DAG then stores the set under a new Carrot
-# set id (resolve_set_uri), with a warning.
-REQUIRED_SET_SLOTS = ("mapping_set_version", "license")
-CURIE_COLUMNS = ("subject_id", "predicate_id", "object_id", "mapping_justification")
-# The Mapping slots of the SSSOM 1.0 schema: other columns get a warning.
-SSSOM_MAPPING_SLOTS = frozenset(
-    {
-        "author_id",
-        "author_label",
-        "comment",
-        "confidence",
-        "creator_id",
-        "creator_label",
-        "curation_rule",
-        "curation_rule_text",
-        "issue_tracker_item",
-        "license",
-        "mapping_cardinality",
-        "mapping_date",
-        "mapping_justification",
-        "mapping_provider",
-        "mapping_source",
-        "mapping_tool",
-        "mapping_tool_version",
-        "match_string",
-        "object_category",
-        "object_id",
-        "object_label",
-        "object_match_field",
-        "object_preprocessing",
-        "object_source",
-        "object_source_version",
-        "object_type",
-        "other",
-        "predicate_id",
-        "predicate_label",
-        "predicate_modifier",
-        "publication_date",
-        "reviewer_id",
-        "reviewer_label",
-        "see_also",
-        "similarity_measure",
-        "similarity_score",
-        "subject_category",
-        "subject_id",
-        "subject_label",
-        "subject_match_field",
-        "subject_preprocessing",
-        "subject_source",
-        "subject_source_version",
-        "subject_type",
-    }
+# Uploads must name their set and title it: without a mapping_set_id the DAG
+# would store the file as a new set under a new Carrot set id, which the
+# downloadable file wouldn't carry.
+REQUIRED_SET_SLOTS = (
+    "mapping_set_id",
+    "mapping_set_version",
+    "mapping_set_title",
+    "license",
 )
 # Column widths in the registry tables.
 MAX_LENGTHS = {
     "set_uri": 500,
     "set_version": 100,
     "title": 500,
-    "namespace": 1000,
-    "canonical_iri": 1000,
-    "prefix": 255,
 }
-
-# Values may legitimately be long (comments, labels); the DAG lifts this too.
-csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
 
 @dataclass
@@ -196,7 +102,7 @@ class ValidationReport:
     set_version: str = ""
     title: str = ""
     license_id: str | None = None
-    rows_checked: int = 0
+    description: str = ""
 
     @property
     def valid(self) -> bool:
@@ -245,7 +151,7 @@ class ValidationReport:
             "set_version": self.set_version,
             "title": self.title,
             "license": self.license_id,
-            "rows_checked": self.rows_checked,
+            "description": self.description,
         }
 
 
@@ -291,55 +197,6 @@ def set_version_error(version: str, existing: list[str]) -> tuple[str, str] | No
                 f"{highest}; a new version must be higher than every existing one",
             )
     return None
-
-
-def is_http_iri(value: str) -> bool:
-    if any(c.isspace() for c in value):
-        return False
-    try:
-        parts = urlsplit(value)
-    except ValueError:
-        return False
-    return parts.scheme in ("http", "https") and bool(parts.netloc)
-
-
-class Curies:
-    """Resolves a file's CURIEs against the registry's prefixes, as the DAG does."""
-
-    def __init__(self, curie_map: dict[str, str], registered: dict[str, str]):
-        self.prefixes = {**BUILTIN_PREFIXES, **curie_map}
-        name_of = {namespace: name for name, namespace in registered.items()}
-        self.canonical_prefix: dict[str, str] = {}
-        self.conflicts: dict[str, str] = {}
-        for prefix, namespace in self.prefixes.items():
-            if namespace in name_of:
-                self.canonical_prefix[prefix] = name_of[namespace]
-            elif prefix in registered:
-                self.conflicts[prefix] = (
-                    f"prefix {prefix!r} is already used in the registry for "
-                    f"{registered[prefix]!r}, but this file binds it to "
-                    f"{namespace!r}; give that namespace another prefix name"
-                )
-            else:
-                self.canonical_prefix[prefix] = prefix
-                name_of[namespace] = prefix
-
-    def resolve(self, value: str) -> tuple[str | None, str, str]:
-        """(canonical CURIE, its prefix, ""), or (None, reason, issue code)."""
-        match = CURIE.match(value)
-        if not match or match["local"].startswith("//"):
-            return None, f"{value!r} is not a CURIE (prefix:local_id)", "invalid_curie"
-        prefix = match["prefix"]
-        if prefix in self.conflicts:
-            return None, f"{value!r}: {self.conflicts[prefix]}", "prefix_conflict"
-        if prefix not in self.prefixes:
-            return (
-                None,
-                f"prefix {prefix!r} of {value!r} is not in the curie_map",
-                "undeclared_prefix",
-            )
-        canonical = self.canonical_prefix[prefix]
-        return f"{canonical}:{match['local']}", canonical, ""
 
 
 # As the DAG's full_validate_and_load_checks.license_iri_key and match_license.
@@ -443,56 +300,6 @@ def _read_metadata(text: str, report: ValidationReport) -> tuple[dict | None, st
     return loaded, body, count
 
 
-def _check_prefixes(
-    metadata: dict[str, Any], report: ValidationReport
-) -> dict[str, str] | None:
-    curie_map = metadata.get("curie_map") or {}
-    if not isinstance(curie_map, dict) or not all(
-        isinstance(k, str) and isinstance(v, str) for k, v in curie_map.items()
-    ):
-        report.error(
-            "invalid_curie_map",
-            "curie_map must map prefix names to namespace IRIs",
-            column="curie_map",
-        )
-        return None
-    usable = True
-    for prefix, namespace in curie_map.items():
-        code = message = None
-        if not NCNAME.match(prefix):
-            code = "invalid_curie_map"
-            message = f"Prefix {prefix!r} is not a valid prefix name"
-        elif prefix in BUILTIN_PREFIXES and namespace != BUILTIN_PREFIXES[prefix]:
-            code = "builtin_prefix_redefined"
-            message = (
-                f"Built-in prefix {prefix!r} must not be redefined (as {namespace!r})"
-            )
-        elif prefix in RESERVED_PREFIXES and namespace != RESERVED_PREFIXES[prefix]:
-            code = "prefix_conflict"
-            message = (
-                f"Prefix {prefix!r} is bound to {RESERVED_PREFIXES[prefix]!r} in "
-                f"the registry, but to {namespace!r} in this file"
-            )
-        elif not is_http_iri(namespace):
-            code = "invalid_namespace"
-            message = (
-                f"Namespace {namespace!r} of prefix {prefix!r} is not an "
-                "absolute http(s) IRI"
-            )
-        if code:
-            report.error(code, message, column="curie_map")
-            usable = False
-        if len(namespace) > MAX_LENGTHS["namespace"]:
-            report.error(
-                "value_too_long",
-                f"Namespace of prefix {prefix!r} is {len(namespace)} characters; "
-                f"the registry allows {MAX_LENGTHS['namespace']}",
-                column="curie_map",
-            )
-            usable = False
-    return curie_map if usable else None
-
-
 def _slot_text(metadata: dict[str, Any], slot: str, report: ValidationReport) -> str:
     """A metadata slot as text; YAML reads ``1.0`` as a number."""
     value = metadata.get(slot)
@@ -517,16 +324,24 @@ def _check_set(metadata: dict[str, Any], report: ValidationReport) -> None:
                 column=slot,
             )
     report.set_uri = _slot_text(metadata, "mapping_set_id", report)
-    if not report.set_uri:
-        report.warning(
-            "mapping_set_id_not_in_file",
-            "The file has no mapping_set_id, so it is stored as a new mapping "
-            "set under a new Carrot set id; the downloadable file stays without "
-            "one. Add a mapping_set_id to publish later versions of this set.",
-            column="mapping_set_id",
-        )
     report.set_version = _slot_text(metadata, "mapping_set_version", report)
-    report.title = _slot_text(metadata, "mapping_set_title", report) or report.set_uri
+    report.title = _slot_text(metadata, "mapping_set_title", report).strip()
+    if metadata.get("mapping_set_title") not in (None, "") and not report.title:
+        report.error(
+            "missing_metadata_slot",
+            "mapping_set_title is required in the file's metadata",
+            column="mapping_set_title",
+        )
+    description = metadata.get("mapping_set_description")
+    if description not in (None, ""):
+        if isinstance(description, (dict, list)):
+            report.error(
+                "invalid_metadata",
+                "mapping_set_description must be text",
+                column="mapping_set_description",
+            )
+        else:
+            report.description = _slot_text(metadata, "mapping_set_description", report)
     if report.set_version and version_key(report.set_version) is None:
         report.error(
             "invalid_set_version",
@@ -560,207 +375,8 @@ def _check_set(metadata: dict[str, Any], report: ValidationReport) -> None:
             )
 
 
-def _extension_slots(metadata: dict[str, Any]) -> set[str]:
-    definitions = metadata.get("extension_definitions")
-    if not isinstance(definitions, list):
-        return set()
-    return {
-        str(d["slot_name"])
-        for d in definitions
-        if isinstance(d, dict) and d.get("slot_name")
-    }
-
-
-def _check_header(
-    header: list[str], metadata: dict[str, Any], report: ValidationReport
-) -> bool:
-    ok = True
-    extensions = _extension_slots(metadata)
-    seen: set[str] = set()
-    for column in header:
-        if column in seen:
-            report.error(
-                "duplicate_column", f"Column {column!r} appears twice", column=column
-            )
-            ok = False
-        seen.add(column)
-        if column not in SSSOM_MAPPING_SLOTS and column not in extensions:
-            report.warning(
-                "unknown_column",
-                f"Column {column!r} is not an SSSOM slot or a declared extension; "
-                "its values are kept in extra_metadata",
-                column=column,
-            )
-    for column in REQUIRED_COLUMNS:
-        if column not in seen:
-            report.error(
-                "missing_column",
-                f"Required column {column!r} is missing",
-                column=column,
-            )
-            ok = False
-    return ok
-
-
-def _check_row(line, row, curies, predicates, justifications, report) -> None:
-    errors_before = report.errors
-    for column in REQUIRED_COLUMNS:
-        if not row[column]:
-            message = f"{column} is empty"
-            if column in ("subject_id", "object_id"):
-                message += " (literal mappings are not supported by the registry)"
-            report.error("missing_value", message, line, column)
-    if report.errors > errors_before:
-        return
-
-    if row.get("confidence"):
-        try:
-            confidence = float(row["confidence"])
-        except ValueError:
-            report.error(
-                "invalid_number",
-                f"confidence {row['confidence']!r} is not a number",
-                line,
-                "confidence",
-            )
-        else:
-            if confidence < 0 or confidence > 1:
-                report.error(
-                    "schema_violation",
-                    f"confidence {row['confidence']} is not between 0 and 1",
-                    line,
-                    "confidence",
-                )
-    if row.get("predicate_modifier") and row["predicate_modifier"] != "Not":
-        report.error(
-            "schema_violation",
-            f"predicate_modifier {row['predicate_modifier']!r} must be 'Not' or empty",
-            line,
-            "predicate_modifier",
-        )
-
-    resolved: dict[str, str] = {}
-    for column in CURIE_COLUMNS:
-        canonical, prefix_or_reason, code = curies.resolve(row[column])
-        if canonical is None:
-            report.error(code, prefix_or_reason, line, column)
-            continue
-        resolved[column] = canonical
-        if column in ("subject_id", "object_id"):
-            if len(canonical) > MAX_LENGTHS["canonical_iri"]:
-                report.error(
-                    "value_too_long",
-                    f"{column} is {len(canonical)} characters; the registry "
-                    f"allows {MAX_LENGTHS['canonical_iri']}",
-                    line,
-                    column,
-                )
-            if len(prefix_or_reason) > MAX_LENGTHS["prefix"]:
-                report.error(
-                    "value_too_long",
-                    f"The prefix of {column} is {len(prefix_or_reason)} characters; the "
-                    f"registry allows {MAX_LENGTHS['prefix']}",
-                    line,
-                    column,
-                )
-    if report.errors > errors_before:
-        return
-
-    if resolved["predicate_id"] not in predicates:
-        report.error(
-            "unknown_predicate",
-            f"Predicate {resolved['predicate_id']!r} is not in the registry's "
-            "predicate vocabulary",
-            line,
-            "predicate_id",
-        )
-    if resolved["mapping_justification"] not in justifications:
-        report.error(
-            "unknown_justification",
-            f"Justification {resolved['mapping_justification']!r} is not in the "
-            "registry's justification vocabulary",
-            line,
-            "mapping_justification",
-        )
-
-
-def _check_table(
-    body: str,
-    offset: int,
-    metadata: dict[str, Any],
-    curies: Curies,
-    report: ValidationReport,
-) -> None:
-    predicates = set(Predicate.objects.values_list("predicate_id", flat=True))
-    justifications = set(
-        MappingJustification.objects.values_list("justification_id", flat=True)
-    )
-    reader = csv.reader(io.StringIO(body, newline=""), delimiter="\t")
-    header: list[str] | None = None
-    usable = True
-    seen: dict[tuple, int] = {}
-    start_line = offset + 1
-    try:
-        for values in reader:
-            line = start_line
-            start_line = offset + reader.line_num + 1
-            if not values or values == [""]:
-                continue
-            if header is None:
-                header = [v.strip() for v in values]
-                usable = _check_header(header, metadata, report)
-                if not usable:
-                    return
-                continue
-            report.rows_checked += 1
-            if len(values) != len(header):
-                report.error(
-                    "row_length",
-                    f"Row has {len(values)} values; the header has "
-                    f"{len(header)} columns",
-                    line,
-                )
-            else:
-                row = dict(zip(header, values))
-                errors_before = report.errors
-                _check_row(line, row, curies, predicates, justifications, report)
-                if report.errors == errors_before:
-                    key = (
-                        curies.resolve(row["subject_id"])[0],
-                        curies.resolve(row["predicate_id"])[0],
-                        row.get("predicate_modifier", ""),
-                        curies.resolve(row["object_id"])[0],
-                        curies.resolve(row["mapping_justification"])[0],
-                    )
-                    if key in seen:
-                        report.error(
-                            "duplicate_mapping",
-                            "Same subject, predicate, predicate_modifier, object "
-                            f"and mapping_justification as line {seen[key]}",
-                            line,
-                        )
-                    seen.setdefault(key, line)
-            if report.rows_checked >= MAX_SAMPLE_ROWS:
-                break
-    except csv.Error as e:
-        report.error(
-            "invalid_tsv",
-            f"Could not read the mappings table: {e}",
-            offset + reader.line_num,
-        )
-        return
-    if header is None:
-        report.error(
-            "missing_header",
-            "File has no mappings table header row",
-            offset + 1,
-        )
-    elif report.rows_checked == 0:
-        report.error("no_mappings", "File contains no mappings")
-
-
 def validate_upload(upload: UploadedFile) -> ValidationReport:
-    """Check an uploaded file's format and content. Touches nothing."""
+    """Check an uploaded file and its metadata block. Touches nothing."""
     report = ValidationReport()
     name = (upload.name or "").lower()
     if not name.endswith(ALLOWED_EXTENSIONS):
@@ -788,16 +404,10 @@ def validate_upload(upload: UploadedFile) -> ValidationReport:
         text = text[1:]
         report.warning("byte_order_mark", "File starts with a byte order mark")
 
-    metadata, body, offset = _read_metadata(text, report)
+    metadata, _, _ = _read_metadata(text, report)
     if metadata is None:
         return report
-    curie_map = _check_prefixes(metadata, report)
-    if curie_map is None:
-        return report
     _check_set(metadata, report)
-    registered = dict(Prefix.objects.values_list("prefix", "namespace"))
-    curies = Curies(curie_map, {**registered, **RESERVED_PREFIXES})
-    _check_table(body, offset, metadata, curies, report)
     return report
 
 
