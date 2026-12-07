@@ -147,6 +147,7 @@ def build_rules_json_v2(scan_report_name: str, scan_report_id: int) -> BytesIO:
 SSSOM_RULES_QUERY = """
     SELECT
         temp_rules.sr_concept_id,
+        temp_rules.source_table,
         temp_rules.source_field,
         temp_rules.term_mapping_value,
         temp_rules.dest_field,

@@ -7,6 +7,14 @@ One row per mapping, from a source field (``carrot:<field>``) or a value in a fi
 ``other`` column names the concept's vocabulary (``vocab:<vocabulary_id>``) and
 ``object_source_version`` gives that vocabulary's version.
 
+A vocabulary ("V") mapping is a code in a field the data dictionary declares as
+holding a vocabulary's codes, e.g. ICD10, matched to that vocabulary's concept_code
+and then followed through OMOP's "Maps to". When the caller supplies the field's
+vocabulary (``source_vocabulary``), its subject is the code in that vocabulary,
+``<prefix>:<code>`` (e.g. ``ICD10:Z99.1``; see VOCABULARY_PREFIXES), with that
+vocabulary's version as ``subject_source_version``: the same code means different
+things in different vocabularies.
+
 The metadata block holds the creator (the user who exported the file: their name,
 and their ORCID iD if they've added it to their profile), the tool, its version and
 the publication date, plus the mapping date when every mapping shares one.
@@ -41,6 +49,42 @@ SUBJECT_IRI = "https://carrot.ac.uk/registry/terms/"
 OMOP_CONCEPT_PREFIX = "OMOP"
 OMOP_CONCEPT_IRI = "https://athena.ohdsi.org/search-terms/terms/"
 
+# OMOP vocabulary_id -> (prefix, namespace) for the subjects of vocabulary ("V")
+# mappings, <prefix>:<concept_code>. Namespaces are Bioregistry's
+# (https://bioregistry.io: the RDF IRI where it has one, else its URI format) so
+# the same codes published by others merge with ours in the registry; vocabularies
+# Bioregistry doesn't cover use the Carrot namespace (VOCABULARY_FALLBACK_IRI).
+# The registry reserves these names (registry_import's REGISTRY_PREFIXES, seeded
+# by the API's registry migration 0011_vocabulary_prefixes: keep them in sync).
+VOCABULARY_FALLBACK_IRI = "https://carrot.ac.uk/registry/vocabularies/"
+VOCABULARY_PREFIXES: dict[str, tuple[str, str]] = {
+    "SNOMED": ("SNOMED", "http://snomed.info/id/"),
+    "ICD10": ("ICD10", "https://icd.who.int/browse10/2019/en#/"),
+    "ICD10CM": ("ICD10CM", "https://www.icd10data.com/search?s="),
+    "ICD9CM": (
+        "ICD9CM",
+        "http://icd9cm.chrisendres.com/index.php?action=search&srchtext=",
+    ),
+    "LOINC": ("LOINC", "https://loinc.org/"),
+    "RxNorm": (
+        "RxNorm",
+        "https://mor.nlm.nih.gov/RxNav/search?searchBy=RXCUI&searchTerm=",
+    ),
+    "ATC": ("ATC", "http://www.whocc.no/atc_ddd_index/?code="),
+    "MeSH": ("MeSH", "http://id.nlm.nih.gov/mesh/"),
+    "HCPCS": ("HCPCS", "http://purl.bioontology.org/ontology/HCPCS/"),
+    "CPT4": ("CPT4", "https://www.aapc.com/codes/cpt-codes/"),
+    "NDC": (
+        "NDC",
+        "http://www.hipaaspace.com/Medical_Billing/Coding/National.Drug.Codes/",
+    ),
+    # Not in Bioregistry: Carrot namespace, reserved so no file can take the names
+    "Read": ("Read", f"{VOCABULARY_FALLBACK_IRI}Read/"),
+    "OPCS4": ("OPCS4", f"{VOCABULARY_FALLBACK_IRI}OPCS4/"),
+    "ICDO3": ("ICDO3", f"{VOCABULARY_FALLBACK_IRI}ICDO3/"),
+    "dm+d": ("dmd", f"{VOCABULARY_FALLBACK_IRI}dm%2Bd/"),
+}
+
 CURIE_MAP = {
     SUBJECT_PREFIX: SUBJECT_IRI,
     OMOP_CONCEPT_PREFIX: OMOP_CONCEPT_IRI,
@@ -54,14 +98,21 @@ ORCID_PREFIX = "orcid"
 ORCID_IRI = "https://orcid.org/"
 ORCID_PATTERN = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 
-# Carrot doesn't record how close a match is (exact, broader, narrower...), so every
-# mapping is asserted as an exact match.
-PREDICATE = "skos:exactMatch"
+# A Carrot mapping says which concept a source term is recorded as in the OMOP CDM,
+# as OMOP's own "Maps to" does: the standard concept with the same meaning, or, when
+# there is none, a broader one ("uphill" mapping). Carrot doesn't record which, so
+# every mapping is a close match: SKOS's "similar enough to be used interchangeably
+# in some applications", without claiming equivalence. Unlike skos:exactMatch it
+# isn't transitive, so chaining mappings can't spread a broader match as an
+# equivalence.
+PREDICATE = "skos:closeMatch"
 
 # Carrot ScanReportConcept.creation_type -> SEMAPV mapping justification.
 MAPPING_JUSTIFICATIONS = {
     "M": "semapv:ManualMappingCuration",  # chosen by a user
-    "V": "semapv:LexicalMatching",  # source code matched to concept_code in a vocabulary
+    # source code matched to concept_code in the field's vocabulary, then OMOP's
+    # existing "Maps to" mapping followed to the standard concept
+    "V": "semapv:MappingChaining",
     "R": "semapv:MappingChaining",  # reused from an existing manual mapping
     "X": "semapv:LexicalMatching",  # source term matched to concept_name in a domain
 }
@@ -75,6 +126,7 @@ COLUMNS = [
     "object_label",
     "object_category",
     "other",
+    "subject_source_version",
     "object_source_version",
     "mapping_justification",
     "author_id",
@@ -138,6 +190,30 @@ def subject_id(field: str, value: str = "") -> str:
     return f"{SUBJECT_PREFIX}:{local}"
 
 
+_NOT_NCNAME_CHAR = re.compile(r"[^A-Za-z0-9_.\-]")
+
+
+def vocabulary_prefix(vocabulary_id: str) -> tuple[str, str]:
+    """
+    (prefix, namespace) for the codes of an OMOP vocabulary: VOCABULARY_PREFIXES,
+    else the vocabulary_id made a valid prefix name (an NCName: other characters
+    become "_", and "_" goes first if it doesn't start with a letter) in the
+    Carrot namespace, e.g. "UK Biobank" ->
+    ("UK_Biobank", "https://carrot.ac.uk/registry/vocabularies/UK%20Biobank/").
+    """
+    if vocabulary_id in VOCABULARY_PREFIXES:
+        return VOCABULARY_PREFIXES[vocabulary_id]
+    prefix = _NOT_NCNAME_CHAR.sub("_", vocabulary_id)
+    if not prefix[:1].isalpha():
+        prefix = f"_{prefix}"
+    return prefix, f"{VOCABULARY_FALLBACK_IRI}{_encode(vocabulary_id)}/"
+
+
+def vocab_curie(vocabulary_id: str, code: str) -> str:
+    """<prefix>:<code> for a code in an OMOP vocabulary, e.g. ICD10:Z99.1."""
+    return f"{vocabulary_prefix(vocabulary_id)[0]}:{_encode(code)}"
+
+
 def is_concept_field(omop_field: str) -> bool:
     return omop_field.endswith("_concept_id")
 
@@ -155,8 +231,17 @@ def _mapping_row(rule: Mapping[str, Any]) -> dict[str, str]:
 
     vocabulary = _clean(rule.get("concept_vocabulary"))
     creation_type = _clean(rule.get("creation_type"))
+    # A vocabulary mapping's code, in the vocabulary of its field
+    source_vocabulary = _clean(rule.get("source_vocabulary"))
+    if creation_type == "V" and source_vocabulary and source_value:
+        subject = vocab_curie(source_vocabulary, source_value)
+        subject_source_version = _clean(rule.get("source_vocabulary_version"))
+    else:
+        source_vocabulary = ""
+        subject = subject_id(source_field, source_value)
+        subject_source_version = ""
     return {
-        "subject_id": subject_id(source_field, source_value),
+        "subject_id": subject,
         # the value for a value mapping, the field name for a field mapping
         "subject_label": source_value or source_field,
         "predicate_id": PREDICATE,
@@ -164,6 +249,7 @@ def _mapping_row(rule: Mapping[str, Any]) -> dict[str, str]:
         "object_label": _clean(rule.get("concept_name")),
         "object_category": _clean(rule.get("concept_domain")),
         "other": f"vocab:{_encode(vocabulary)}" if vocabulary else "",
+        "subject_source_version": subject_source_version,
         "object_source_version": _clean(rule.get("vocabulary_version")),
         "mapping_justification": MAPPING_JUSTIFICATIONS.get(
             creation_type, DEFAULT_JUSTIFICATION
@@ -173,6 +259,8 @@ def _mapping_row(rule: Mapping[str, Any]) -> dict[str, str]:
         "confidence": _clean(rule.get("confidence")),
         "mapping_date": _clean(rule.get("created_at")),
         "comment": _clean(rule.get("description")),
+        # not a column: the vocabulary of the subject's prefix, for the curie_map
+        "_source_vocabulary": source_vocabulary,
     }
 
 
@@ -225,6 +313,31 @@ def build_mapping_rows(
     return result
 
 
+def vocabulary_prefixes(rows: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """
+    The vocabulary prefixes (name -> namespace) the rows' subjects use.
+
+    Raises ValueError when two vocabularies give the same prefix with different
+    namespaces (e.g. "UK Biobank" and "UK/Biobank" are both UK_Biobank): the
+    curie_map can bind a prefix only once, so the codes of one would expand to IRIs
+    in the other's namespace.
+    """
+    used: dict[str, str] = {}
+    vocabularies: defaultdict[str, set[str]] = defaultdict(set)
+    for row in rows:
+        vocabulary_id = row.get("_source_vocabulary")
+        if vocabulary_id:
+            prefix, namespace = vocabulary_prefix(vocabulary_id)
+            vocabularies[prefix].add(vocabulary_id)
+            if used.setdefault(prefix, namespace) != namespace:
+                names = ", ".join(repr(v) for v in sorted(vocabularies[prefix]))
+                raise ValueError(
+                    f"Vocabularies {names} all give the prefix {prefix!r}, "
+                    "with different namespaces"
+                )
+    return used
+
+
 def creator_label(username: str | None) -> str:
     """
     A display name from a Carrot username, which is forename_surname:
@@ -257,6 +370,8 @@ def build_metadata(
         metadata["creator_id"] = [creator_curie]
     if creator_curie or any(r.get("author_id") for r in rows):
         metadata["curie_map"][ORCID_PREFIX] = ORCID_IRI
+    for prefix, namespace in sorted(vocabulary_prefixes(rows).items()):
+        metadata["curie_map"][prefix] = namespace
     label = creator_label(creator_username)
     if label:
         metadata["creator_label"] = [label]
@@ -299,7 +414,8 @@ def write_sssom_tsv(
     Expected keys per rule: sr_concept_id, source_field, term_mapping_value,
     dest_field, concept_id, concept_name, creation_type; and optionally
     concept_domain, concept_vocabulary, vocabulary_version, confidence, created_at,
-    description. ``creator_username`` / ``creator_orcid`` are the exporting user's
+    description, and, for a vocabulary ("V") mapping, source_vocabulary (the OMOP
+    vocabulary_id of its field) and source_vocabulary_version. ``creator_username`` / ``creator_orcid`` are the exporting user's
     username and profile ORCID iD, for the creator_label / creator_id metadata.
 
     ``set_metadata`` adds the mapping set's identity, keyed by the slots in
