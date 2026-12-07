@@ -68,10 +68,12 @@ from registry.serializers import (
     RegistryImportAcceptedSerializer,
     RegistryPublishVersionsSerializer,
     RegistryUploadAcceptedSerializer,
+    RegistryUploadCheckSerializer,
     RegistryUploadSerializer,
     RegistryUploadValidationSerializer,
     ScanReportRegistryPublishSerializer,
     TermSerializer,
+    job_set_identity,
 )
 from registry.services import (
     UploadRejected,
@@ -217,13 +219,13 @@ class ImportValidateView(GenericAPIView):
     rows. Nothing is stored. The full file is checked during the import.
     """
 
-    serializer_class = RegistryUploadSerializer
+    serializer_class = RegistryUploadCheckSerializer
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser]
     http_method_names = ["post"]
 
     @extend_schema(
-        request={"multipart/form-data": RegistryUploadSerializer},
+        request={"multipart/form-data": RegistryUploadCheckSerializer},
         responses={200: RegistryUploadValidationSerializer},
     )
     def post(self, request, *args, **kwargs):
@@ -255,7 +257,7 @@ class ImportJobListView(ListAPIView):
             return ImportJob.objects.none()
         return ImportJob.objects.filter(
             submitted_by=self.request.user
-        ).prefetch_related("mapping_sets")
+        ).prefetch_related("mapping_sets__series")
 
     @extend_schema(
         request={"multipart/form-data": RegistryUploadSerializer},
@@ -285,6 +287,7 @@ class ImportJobListView(ListAPIView):
                 serializer.validated_data["file"],
                 request.user,
                 serializer.validated_data["status"],
+                serializer.validated_data["terms_version"],
                 idempotency_key,
             )
         except UploadRejected as rejected:
@@ -298,6 +301,8 @@ class ImportJobListView(ListAPIView):
                 {
                     "import_job_id": job.id,
                     "status": job.status,
+                    "set_uri": job_set_identity(job)[0],
+                    "set_version": job_set_identity(job)[1],
                     "issues": report.as_dict()["issues"],
                 }
             ).data,
@@ -318,7 +323,9 @@ class ImportJobDetailView(RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return visible_import_jobs(self.request.user).prefetch_related("mapping_sets")
+        return visible_import_jobs(self.request.user).prefetch_related(
+            "mapping_sets__series"
+        )
 
 
 # ---------------------------------------------------------------------------

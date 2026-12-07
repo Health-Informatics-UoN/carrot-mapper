@@ -31,6 +31,7 @@ from registry.validation import (
     ValidationReport,
     check_set_identity,
     in_flight_import,
+    unfinished_imports,
     validate_upload,
 )
 from registry.versions import NotSemVer, ReleaseType, bump, latest_semver
@@ -386,14 +387,28 @@ def _add_in_flight_conflict(report: ValidationReport, job: ImportJob) -> None:
     )
 
 
-def _in_flight_upload_of(report: ValidationReport, user) -> ImportJob | None:
-    """The user's unfinished upload of this exact file, if any."""
+def _earlier_upload_with_key(user, idempotency_key: str) -> ImportJob | None:
+    """The user's upload sent with this Idempotency-Key, unless it failed."""
     return (
         ImportJob.objects.filter(
             submitted_by=user,
             origin_id=Origin.SSSOM_UPLOAD,
+            params__idempotency_key=idempotency_key,
+        )
+        .exclude(status=ImportJobStatus.FAILED)
+        .order_by("created_at")
+        .first()
+    )
+
+
+def _in_flight_upload_of(report: ValidationReport, user) -> ImportJob | None:
+    """The user's unfinished upload of this exact file, if any."""
+    return (
+        unfinished_imports()
+        .filter(
+            submitted_by=user,
+            origin_id=Origin.SSSOM_UPLOAD,
             params__sha256=report.sha256,
-            status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING],
         )
         .order_by("created_at")
         .first()
@@ -433,6 +448,7 @@ def submit_upload(
     upload: UploadedFile,
     user: User,
     requested_status: str,
+    terms_version: str,
     idempotency_key: str = "",
 ) -> tuple[ImportJob, ValidationReport, bool]:
     """
@@ -441,30 +457,15 @@ def submit_upload(
     Returns ``(job, report, created)``; ``created`` is False when this is a
     repeat of an import already under way, whose job is returned instead.
 
+    ``terms_version`` is the Registry Terms version the uploader accepted
+    (checked by RegistryUploadSerializer); it is recorded on the job.
+
     Raises UploadRejected (400 for a bad file, 409 when the set version can't
     be taken) and WorkerUnavailable (503) if the file can't be stored or the DAG
     can't be triggered (the job is then marked FAILED).
     """
     report = validate_upload(upload)
-
-    if idempotency_key and report.sha256:
-        earlier = (
-            ImportJob.objects.filter(
-                submitted_by=user, params__idempotency_key=idempotency_key
-            )
-            .exclude(status=ImportJobStatus.FAILED)
-            .first()
-        )
-        if earlier is not None:
-            if earlier.params.get("sha256") == report.sha256:
-                return earlier, report, False
-            report.error(
-                "idempotency_key_reused",
-                "This Idempotency-Key was already used for a different file",
-            )
-            raise UploadRejected(report, status.HTTP_409_CONFLICT)
-
-    if not report.valid:
+    if not report.valid and not (idempotency_key and report.sha256):
         raise UploadRejected(report, status.HTTP_400_BAD_REQUEST)
 
     job_id = uuid.uuid4()
@@ -480,6 +481,21 @@ def submit_upload(
     }
 
     with transaction.atomic():
+        if idempotency_key and report.sha256:
+            # Under a lock, so two requests with one key can't both pass.
+            _lock_set_identity(f"idempotency:{user.pk}:{idempotency_key}")
+            earlier = _earlier_upload_with_key(user, idempotency_key)
+            if earlier is not None:
+                if earlier.params.get("sha256") == report.sha256:
+                    return earlier, report, False
+                report.error(
+                    "idempotency_key_reused",
+                    "This Idempotency-Key was already used for a different file",
+                )
+                raise UploadRejected(report, status.HTTP_409_CONFLICT)
+        if not report.valid:
+            raise UploadRejected(report, status.HTTP_400_BAD_REQUEST)
+
         if report.set_uri:
             _lock_set_identity(report.set_uri)
             in_flight = in_flight_import(report.set_uri, report.set_version)
@@ -509,6 +525,8 @@ def submit_upload(
                 "set_version": report.set_version,
                 "idempotency_key": idempotency_key,
             },
+            terms_version=terms_version,
+            terms_accepted_at=timezone.now(),
         )
 
     # After commit: no transaction is held open across the network.

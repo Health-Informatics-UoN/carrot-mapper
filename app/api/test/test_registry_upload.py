@@ -1,12 +1,16 @@
 import hashlib
 import uuid
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from mapping.models import ScanReport
+from registry import services
 from registry.models import (
+    REGISTRY_TERMS_VERSION,
     ImportJob,
     ImportJobStatus,
     License,
@@ -99,8 +103,25 @@ class UploadTestBase(TestCase):
     def validate(self, content, **kwargs):
         return self.send(f"{BASE}validate/", content, **kwargs)
 
-    def upload(self, content=None, **kwargs):
-        return self.send(BASE, sssom() if content is None else content, **kwargs)
+    TERMS = {"accept_terms": "true", "terms_version": REGISTRY_TERMS_VERSION}
+
+    def upload(self, content=None, terms=True, **kwargs):
+        fields = {**self.TERMS, **kwargs} if terms else kwargs
+        return self.send(BASE, sssom() if content is None else content, **fields)
+
+    def in_flight_job(self, version, status=ImportJobStatus.RUNNING, **kwargs):
+        """Another import of a version of the test set, still under way."""
+        return ImportJob.objects.create(
+            submitted_by=self.user,
+            origin_id=Origin.SSSOM_UPLOAD,
+            status=status,
+            params={
+                "set_uri": "https://example.org/sets/a",
+                "set_version": version,
+                "sha256": "other",
+            },
+            **kwargs,
+        )
 
     @staticmethod
     def codes(response, level="error"):
@@ -142,7 +163,7 @@ class TestValidate(UploadTestBase):
         self.assert_rejected(sssom(), "invalid_file_type", name="set.csv")
         self.assert_rejected(b"\xff\xfe", "invalid_encoding")
         self.assert_rejected(b"", "missing_metadata")
-        with override_settings(DATA_UPLOAD_MAX_MEMORY_SIZE=10):
+        with override_settings(REGISTRY_UPLOAD_MAX_BYTES=10):
             self.assert_rejected(sssom(), "file_too_large")
 
     def test_tsv_extension_and_byte_order_mark_are_accepted(self):
@@ -337,6 +358,10 @@ class TestUpload(UploadTestBase):
         self.assertEqual(job.file_key, f"imports/{job.id}/original.sssom.tsv")
         self.assertEqual(job.dag_run_id, "manual__1")
         self.assertEqual(job.params["sha256"], hashlib.sha256(content).hexdigest())
+        self.assertEqual(job.terms_version, REGISTRY_TERMS_VERSION)
+        self.assertIsNotNone(job.terms_accepted_at)
+        self.assertEqual(r.data["set_uri"], "https://example.org/sets/a")
+        self.assertEqual(r.data["set_version"], "1.0.0")
 
         args, kwargs = self.storage.upload_file.call_args
         self.assertEqual(args[0], job.file_key)
@@ -543,3 +568,151 @@ class TestUpload(UploadTestBase):
         r = self.client.get(location)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["origin"], Origin.SSSOM_UPLOAD)
+
+
+class TestUploadTerms(UploadTestBase):
+    def test_upload_without_the_terms_is_400(self):
+        r = self.upload(terms=False)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("accept_terms", r.data)
+        self.assertIn("terms_version", r.data)
+        self.assertFalse(ImportJob.objects.exists())
+
+    def test_terms_must_be_accepted(self):
+        r = self.upload(
+            terms=False, accept_terms="false", terms_version=REGISTRY_TERMS_VERSION
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("accept_terms", r.data)
+
+    def test_old_terms_version_is_400(self):
+        r = self.upload(terms=False, accept_terms="true", terms_version="2000-01-old")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("terms_version", r.data)
+        self.assertFalse(ImportJob.objects.exists())
+
+    def test_dry_run_needs_no_terms_but_accepts_them(self):
+        self.assertTrue(self.validate(sssom()).data["valid"])
+        r = self.validate(sssom(), **self.TERMS)
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data["valid"], r.data["issues"])
+
+
+class TestRetiredLicences(UploadTestBase):
+    def test_retired_or_closed_licences_are_refused(self):
+        iri = "https://spdx.org/licenses/OLD-1.0"
+        for is_open, is_deprecated in ((False, True), (True, True), (False, False)):
+            with self.subTest(is_open=is_open, is_deprecated=is_deprecated):
+                License.objects.update_or_create(
+                    id="OLD-1.0",
+                    defaults={
+                        "license_iri": iri,
+                        "spdx_id": "OLD-1.0",
+                        "label": "Retired",
+                        "is_open": is_open,
+                        "is_deprecated": is_deprecated,
+                    },
+                )
+                r = self.validate(sssom(license_iri=iri))
+                self.assertIn("license_not_allowed", self.codes(r))
+                self.assertIsNone(r.data["license"])
+        self.assertEqual(self.upload(sssom(license_iri=iri)).status_code, 400)
+
+    def test_retired_licence_does_not_shadow_an_open_one(self):
+        License.objects.create(
+            id="CC-BY-4.0-RETIRED",
+            license_iri="https://creativecommons.org/licenses/by/4.0/legalcode",
+            spdx_id="CC-BY-4.0-RETIRED",
+            label="Retired copy",
+            is_open=False,
+            is_deprecated=True,
+        )
+        # An exact license_iri would outrank CC-BY-4.0's see_also alias.
+        legalcode = "https://creativecommons.org/licenses/by/4.0/legalcode"
+        r = self.validate(sssom(license_iri=legalcode))
+        self.assertEqual(r.data["license"], "CC-BY-4.0")
+
+
+class TestUnfinishedImports(UploadTestBase):
+    def age(self, job, **delta):
+        ImportJob.objects.filter(pk=job.pk).update(
+            created_at=timezone.now() - timedelta(**delta)
+        )
+
+    def test_recent_pending_job_still_blocks_its_version(self):
+        self.in_flight_job("1.0.0", status=ImportJobStatus.PENDING)
+        r = self.upload()
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("version_in_flight", self.codes(r))
+
+    def test_untriggered_pending_job_stops_blocking_after_ten_minutes(self):
+        job = self.in_flight_job("1.0.0", status=ImportJobStatus.PENDING)
+        self.age(job, minutes=11)
+        r = self.upload()
+        self.assertEqual(r.status_code, 202, r.data)
+        self.assertNotEqual(r.data["import_job_id"], str(job.id))
+
+    def test_triggered_pending_job_stops_blocking_after_an_hour(self):
+        job = self.in_flight_job(
+            "1.0.0", status=ImportJobStatus.PENDING, dag_run_id="manual__x"
+        )
+        self.age(job, minutes=30)
+        self.assertEqual(self.upload().status_code, 409)
+        self.age(job, minutes=61)
+        self.assertEqual(self.upload().status_code, 202)
+
+    def test_running_job_always_blocks(self):
+        job = self.in_flight_job("1.0.0")
+        self.age(job, hours=5)
+        self.assertEqual(self.upload().status_code, 409)
+
+    def test_stale_repeat_of_the_same_file_gets_a_new_job(self):
+        first = self.upload()
+        job = ImportJob.objects.get(pk=first.data["import_job_id"])
+        ImportJob.objects.filter(pk=job.pk).update(dag_run_id="")
+        self.age(job, minutes=11)
+        second = self.upload()
+        self.assertEqual(second.status_code, 202)
+        self.assertNotEqual(second.data["import_job_id"], first.data["import_job_id"])
+
+    def test_versions_being_imported_count_as_existing(self):
+        self.make_set(publisher=self.user, version="1.0.0")
+        self.in_flight_job("1.2.0")
+        r = self.upload(sssom(version='"1.1.0"'))
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("set_version_not_newer", self.codes(r))
+        self.assertIn("still being imported", r.data["issues"][0]["message"])
+        self.assertIn(
+            "set_version_not_newer", self.codes(self.validate(sssom(version='"1.1.0"')))
+        )
+        self.assertEqual(self.upload(sssom(version='"1.3.0"')).status_code, 202)
+
+    def test_direct_publish_in_progress_counts_too(self):
+        self.make_set(publisher=self.user, version="1.0.0")
+        ImportJob.objects.create(
+            submitted_by=self.user,
+            origin_id=Origin.CARROT_DIRECT_PUBLISH,
+            status=ImportJobStatus.RUNNING,
+            params={
+                "overrides": {
+                    "set_uri": "https://example.org/sets/a",
+                    "set_version": "1.2.0",
+                }
+            },
+        )
+        r = self.upload(sssom(version='"1.1.0"'))
+        self.assertEqual(r.status_code, 409)
+
+
+class TestUploadIdempotencyUnderLock(UploadTestBase):
+    def test_key_check_runs_inside_the_lock(self):
+        locks = []
+        real_lock = services._lock_set_identity
+
+        def record(key):
+            locks.append(key)
+            real_lock(key)
+
+        with patch.object(services, "_lock_set_identity", side_effect=record):
+            self.upload(headers={"Idempotency-Key": "abc"})
+        self.assertEqual(locks[0], f"idempotency:{self.user.pk}:abc")

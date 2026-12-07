@@ -69,10 +69,14 @@ get_license_iri_query = """
     SELECT license_iri FROM registry_license WHERE id = %(license_id)s
 """
 
-# Every License with the IRIs it's known by, to match a file's license IRI
-# (full_validate_and_load_checks.match_license)
+# The Licenses a new import may use, with the IRIs they're known by, to match
+# a file's license IRI (full_validate_and_load_checks.match_license). Only the
+# open allowlist: a retired License (kept, deprecated, because an existing set
+# uses it) must not match. The API's upload check (registry.validation
+# find_license) uses the same filter.
 get_license_iris_query = """
     SELECT id, license_iri, see_also, is_deprecated FROM registry_license
+    WHERE is_open AND NOT is_deprecated
 """
 
 # A scan report on this instance, by the UUID its sets' ids end with

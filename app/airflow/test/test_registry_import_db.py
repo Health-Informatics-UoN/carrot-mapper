@@ -365,6 +365,67 @@ def test_seeded_licenses_match_common_iris(conn, iri, license_id):
     assert file_license_id(conn, parsed) == license_id
 
 
+RETIRED_IRI = "https://example.org/licenses/retired-test/1.0"
+
+
+@pytest.fixture(params=[(False, True), (True, True), (False, False)])
+def retired_license(request, conn):
+    """
+    A License new imports may not use: retired by 0010 (kept, not open, and
+    deprecated, because an existing set uses it), deprecated by SPDX, or not
+    open.
+    """
+    is_open, is_deprecated = request.param
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO registry_license
+                (id, license_iri, spdx_id, label, is_open, is_deprecated, see_also)
+            VALUES ('RETIRED-TEST-1.0', %s, 'RETIRED-TEST-1.0', 'Retired', %s, %s,
+                '[]')
+            """,
+            (RETIRED_IRI, is_open, is_deprecated),
+        )
+    conn.commit()
+    yield
+    conn.rollback()
+    with conn.cursor() as cursor:
+        cursor.execute("DELETE FROM registry_license WHERE id = 'RETIRED-TEST-1.0'")
+    conn.commit()
+
+
+def test_a_retired_license_does_not_match(conn, retired_license):
+    parsed = SimpleNamespace(metadata={"license": RETIRED_IRI})
+    assert file_license_id(conn, parsed) is None
+
+
+def test_dag_rejects_an_upload_with_a_retired_license(
+    conn, cleanup, user, storage, retired_license
+):
+    subject, obj = unique_prefixes(cleanup)
+    job = make_job(conn, cleanup, user)
+    key = helpers.file_key_for(job)
+    retired = sssom(subject, obj).replace(CC_BY, RETIRED_IRI)
+    storage.blobs[("registry-sssom", key)] = retired.encode()
+
+    with pytest.raises(AirflowFailException, match="failed validation"):
+        run_dag(
+            {
+                "import_job_id": job,
+                "origin": "SSSOM_UPLOAD",
+                "user_id": user,
+                "file_key": key,
+                "overrides": {"status": "PUBLISHED"},
+            }
+        )
+
+    row = job_row(conn, job)
+    assert row["status"] == "FAILED"
+    assert {i["code"] for i in row["issues"] if i["level"] == "error"} == {
+        "license_not_allowed"
+    }
+
+
 # ---------------------------------------------------------------------------
 # load_plan
 # ---------------------------------------------------------------------------

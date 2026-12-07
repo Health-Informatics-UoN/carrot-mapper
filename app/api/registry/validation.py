@@ -19,14 +19,15 @@ import re
 import sys
 import uuid
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
 import yaml
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
-from django.db.models import Q
+from django.db.models import Q, QuerySet
+from django.utils import timezone
 from mapping.models import ScanReport
 
 from registry.models import (
@@ -362,7 +363,11 @@ def find_license(iri: str) -> str | None:
         return None
     key = license_iri_key(iri)
     best: tuple | None = None
-    rows = License.objects.values_list("id", "license_iri", "see_also", "is_deprecated")
+    # Only Licenses a new set may use, as the DAG's get_license_iris_query: a
+    # retired License, kept because an existing set uses it, must not match.
+    rows = License.objects.filter(is_open=True, is_deprecated=False).values_list(
+        "id", "license_iri", "see_also", "is_deprecated"
+    )
     for license_id, license_iri, see_also, is_deprecated in rows:
         see_also = see_also or ()
         if license_iri == iri:
@@ -763,7 +768,7 @@ def validate_upload(upload: UploadedFile) -> ValidationReport:
             "invalid_file_type",
             f"The file must be named *{' or *'.join(ALLOWED_EXTENSIONS)}",
         )
-    limit = settings.DATA_UPLOAD_MAX_MEMORY_SIZE
+    limit = settings.REGISTRY_UPLOAD_MAX_BYTES
     if upload.size > limit:
         report.error(
             "file_too_large",
@@ -796,6 +801,34 @@ def validate_upload(upload: UploadedFile) -> ValidationReport:
     return report
 
 
+def unfinished_imports() -> QuerySet[ImportJob]:
+    """
+    Import jobs still under way: RUNNING, or PENDING and not stale.
+
+    A job is created PENDING before its file is stored and its DAG run is
+    triggered, so a worker that dies in between, or a run that never starts,
+    leaves it PENDING for good. Such a job stops counting once it's older than
+    REGISTRY_IMPORT_UNTRIGGERED_SECONDS without a DAG run id, or
+    REGISTRY_IMPORT_STALE_PENDING_SECONDS with one, so it can't block its set
+    version forever. It isn't changed: if its run does start late, the DAG's
+    own checks under its set lock decide between it and any later import.
+    """
+    now = timezone.now()
+    untriggered = now - timedelta(seconds=settings.REGISTRY_IMPORT_UNTRIGGERED_SECONDS)
+    queued = now - timedelta(seconds=settings.REGISTRY_IMPORT_STALE_PENDING_SECONDS)
+    stale = Q(status=ImportJobStatus.PENDING) & (
+        Q(dag_run_id="", created_at__lt=untriggered) | Q(created_at__lt=queued)
+    )
+    return ImportJob.objects.filter(
+        status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING]
+    ).exclude(stale)
+
+
+def _of_set(set_uri: str) -> Q:
+    """Jobs importing a version of ``set_uri``, by either publish route."""
+    return Q(params__set_uri=set_uri) | Q(params__overrides__set_uri=set_uri)
+
+
 def in_flight_import(set_uri: str, set_version: str) -> ImportJob | None:
     """An unfinished import of this set version, from any publish route."""
     upload = Q(params__set_uri=set_uri, params__set_version=set_version)
@@ -803,14 +836,21 @@ def in_flight_import(set_uri: str, set_version: str) -> ImportJob | None:
         params__overrides__set_uri=set_uri,
         params__overrides__set_version=set_version,
     )
-    return (
-        ImportJob.objects.filter(
-            upload | direct,
-            status__in=[ImportJobStatus.PENDING, ImportJobStatus.RUNNING],
+    return unfinished_imports().filter(upload | direct).order_by("created_at").first()
+
+
+def in_flight_versions(set_uri: str) -> list[str]:
+    """The versions of ``set_uri`` that unfinished imports are loading."""
+    versions = []
+    for params in (
+        unfinished_imports().filter(_of_set(set_uri)).values_list("params", flat=True)
+    ):
+        version = params.get("set_version") or params.get("overrides", {}).get(
+            "set_version"
         )
-        .order_by("created_at")
-        .first()
-    )
+        if version:
+            versions.append(str(version))
+    return versions
 
 
 def carrot_set_uuid(set_uri: str) -> uuid.UUID | None:
@@ -866,6 +906,12 @@ def check_set_identity(report: ValidationReport, user) -> None:
         )
     )
     error = set_version_error(set_version, existing)
+    if error is None:
+        # A version still being imported counts too, so two versions loaded
+        # out of order are refused here rather than by the DAG later.
+        error = set_version_error(set_version, existing + in_flight_versions(set_uri))
+        if error:
+            error = (error[0], f"{error[1]} (counting versions still being imported)")
     if error:
         code, message = error
         report.error(
