@@ -451,20 +451,20 @@ def test_new_version_reuses_terms(conn, cleanup, user):
     assert stats["terms_created"] == 0 and stats["mappings_created"] == 3
 
 
-def test_subject_source_version_is_kept_per_mapping(conn, cleanup, user):
+def test_source_versions_are_kept_per_mapping(conn, cleanup, user):
     """
-    Two sets map the same subject code from different versions of its
-    vocabulary. The subject term is shared, so each mapping keeps its own version.
+    Two sets map the same codes using different versions of their
+    vocabularies. The terms are shared, so each mapping keeps its own versions.
     """
     subject, obj = unique_prefixes(cleanup)
 
     def with_version(set_uri: str, version: str) -> str:
-        """sssom() with a subject_source_version column."""
+        """sssom() with subject_ and object_source_version columns."""
         lines = sssom(subject, obj, set_uri=set_uri).splitlines()
         header = next(i for i, line in enumerate(lines) if not line.startswith("#"))
-        lines[header] += "\tsubject_source_version"
+        lines[header] += "\tsubject_source_version\tobject_source_version"
         for i in range(header + 1, len(lines)):
-            lines[i] += f"\t{version}"
+            lines[i] += f"\t{version}\tOMOP {version}"
         return "\n".join(lines) + "\n"
 
     for i, version in enumerate(["2019 Release", "2021 Release"]):
@@ -479,17 +479,46 @@ def test_subject_source_version_is_kept_per_mapping(conn, cleanup, user):
 
     rows = fetch(
         conn,
-        "SELECT ms.title, m.extra_metadata->>'subject_source_version', "
-        "s.subject_source_version, s.id FROM registry_mapping m "
+        "SELECT m.subject_source_version, m.object_source_version, s.id, o.id, "
+        "m.extra_metadata FROM registry_mapping m "
         "JOIN registry_term s ON s.id = m.subject_id "
+        "JOIN registry_term o ON o.id = m.object_id "
         "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
         "WHERE s.canonical_iri = %s ORDER BY ms.created_at",
         f"{subject}:0",
     )
-    assert [r[1] for r in rows] == ["2019 Release", "2021 Release"]
-    # one shared term, with no version of its own
-    assert len({r[3] for r in rows}) == 1
-    assert {r[2] for r in rows} == {""}
+    assert [r[:2] for r in rows] == [
+        ("2019 Release", "OMOP 2019 Release"),
+        ("2021 Release", "OMOP 2021 Release"),
+    ]
+    # one shared subject term and object term
+    assert len({r[2] for r in rows}) == len({r[3] for r in rows}) == 1
+    # in their columns, not in extra_metadata
+    assert [r[4] for r in rows] == [{}, {}]
+
+
+def test_set_source_versions_are_propagated_to_mappings(conn, cleanup, user):
+    """A set-level subject/object_source_version applies to each of its mappings."""
+    subject, obj = unique_prefixes(cleanup)
+    text = sssom(subject, obj).replace(
+        "#mapping_date:",
+        "#subject_source_version: 2021 Release\n"
+        "#object_source_version: v5.0\n#mapping_date:",
+    )
+    job = make_job(conn, cleanup, user)
+    load_plan(
+        conn, plan_for(conn, text), import_job_id=job, origin="SSSOM_UPLOAD",
+        file_key="k",
+    )  # fmt: skip
+    assert fetch(
+        conn,
+        "SELECT DISTINCT m.subject_source_version, m.object_source_version, "
+        "ms.subject_source_version, ms.object_source_version "
+        "FROM registry_mapping m "
+        "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
+        "WHERE ms.import_job_id = %s",
+        job,
+    ) == [("2021 Release", "v5.0", "2021 Release", "v5.0")]
 
 
 def test_existing_set_version_is_refused(conn, cleanup, user):
@@ -1353,10 +1382,20 @@ def test_dag_publishes_a_scan_report(conn, cleanup, user, storage, scan_report):
     if value_iri in cleanup.terms:  # created by this import, not an earlier one
         assert fetch(
             conn,
-            "SELECT object_source_version, category FROM registry_term "
+            "SELECT category FROM registry_term "
             "WHERE canonical_iri = %s AND kind = 'OBJECT'",
             value_iri,
-        ) == [(scan_report.value_concept.version, scan_report.value_concept.domain)]
+        ) == [(scan_report.value_concept.domain,)]
+    # the OMOP version is the mapping's, not the shared term's
+    assert fetch(
+        conn,
+        "SELECT DISTINCT m.object_source_version "
+        "FROM registry_mapping m JOIN registry_term o ON o.id = m.object_id "
+        "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
+        "WHERE o.canonical_iri = %s AND ms.import_job_id = %s",
+        value_iri,
+        job,
+    ) == [(scan_report.value_concept.version,)]
     # the per-job temp rules table is gone
     suffix = helpers.temp_rules_table_suffix(job)
     assert fetch(
@@ -1481,8 +1520,8 @@ def test_dag_publishes_vocabulary_mappings_as_codes_in_their_vocabulary(
     # the version is the mapping's, not the shared term's
     [(justification, subject_version)] = fetch(
         conn,
-        "SELECT m.mapping_justification_id, "
-        "m.extra_metadata->>'subject_source_version' FROM registry_mapping m "
+        "SELECT m.mapping_justification_id, m.subject_source_version "
+        "FROM registry_mapping m "
         "JOIN registry_term s ON s.id = m.subject_id "
         "JOIN registry_mappingset ms ON ms.id = m.mapping_set_id "
         "WHERE s.canonical_iri = %s AND ms.import_job_id = %s",
@@ -1490,7 +1529,7 @@ def test_dag_publishes_vocabulary_mappings_as_codes_in_their_vocabulary(
         job,
     )
     assert justification == "semapv:MappingChaining"
-    assert subject_version == (version or None)
+    assert subject_version == (version or "")
     # the other mappings keep their carrot: subjects
     assert "carrot:sex/M\t" in text
 

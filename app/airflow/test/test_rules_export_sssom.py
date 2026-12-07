@@ -96,7 +96,7 @@ def test_value_mapping_row():
     row = build_mapping_rows(FEMALE)[0]
     assert row["subject_id"] == "carrot:sex/F"
     assert row["subject_label"] == "F"
-    assert row["predicate_id"] == "skos:exactMatch"
+    assert row["predicate_id"] == "skos:closeMatch"
     assert row["object_id"] == "OMOP:8532"
     assert row["object_label"] == "FEMALE"
     assert row["object_category"] == "Gender"

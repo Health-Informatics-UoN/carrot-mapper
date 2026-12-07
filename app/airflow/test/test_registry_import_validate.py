@@ -242,6 +242,7 @@ def test_carrot_export_round_trips_with_term_parts():
     assert value_row["object_category"] == "Gender"
     assert value_row["other"] == "vocab:Gender"
     assert value_row["object_source_version"] == "v5.0"
+    assert "object_source_version" not in json.loads(value_row["extra_metadata"])
     assert value_row["mapping_justification"] == "semapv:ManualMappingCuration"
     # mapping_date is condensed to the metadata block, and propagated back
     assert value_row["mapping_date"] == date(2026, 11, 3)
@@ -288,11 +289,8 @@ def test_carrot_export_vocabulary_mapping_round_trips_with_its_vocabulary():
     assert vocab_row["subject_iri"] == "ICD10:Z99.1"
     assert vocab_row["subject_prefix"] == "ICD10"
     assert vocab_row["subject_label"] == "Z99.1"
-    # kept on the mapping: the subject term is shared with other sets
-    assert (
-        json.loads(vocab_row["extra_metadata"])["subject_source_version"]
-        == "2021 Release"
-    )
+    assert vocab_row["subject_source_version"] == "2021 Release"
+    assert "subject_source_version" not in json.loads(vocab_row["extra_metadata"])
     assert (
         vocab_row["subject_ext_level"],
         vocab_row["subject_ext_field"],

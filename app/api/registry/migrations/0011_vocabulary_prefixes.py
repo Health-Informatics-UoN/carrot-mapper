@@ -1,4 +1,4 @@
-from django.db import migrations
+from django.db import migrations, models
 
 # The prefixes of the subjects of Carrot's vocabulary ("V") mappings
 # (<prefix>:<concept_code>, e.g. ICD10:Z99.1), reserved by the registry_import
@@ -50,4 +50,20 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunPython(seed_vocabulary_prefixes, migrations.RunPython.noop),
+        migrations.RemoveField(model_name="term", name="object_source_version"),
+        migrations.RemoveField(model_name="term", name="subject_source_version"),
+        migrations.AddField(
+            model_name="mapping",
+            name="subject_source_version",
+            field=models.CharField(
+                blank=True, db_default="", default="", max_length=255
+            ),
+        ),
+        migrations.AddField(
+            model_name="mapping",
+            name="object_source_version",
+            field=models.CharField(
+                blank=True, db_default="", default="", max_length=255
+            ),
+        ),
     ]

@@ -432,8 +432,8 @@ def mutate(text: str, old: str, new: str) -> str:
             "schema: mappings/0/mapping_justification",
         ),
         (
-            "skos:exactMatch",
-            "http://www.w3.org/2004/02/skos/core#exactMatch",
+            "skos:closeMatch",
+            "http://www.w3.org/2004/02/skos/core#closeMatch",
             "is not a CURIE",
         ),
         ("OMOP:8532", "NOTDECLARED:8532", "prefix 'NOTDECLARED' is not declared"),
