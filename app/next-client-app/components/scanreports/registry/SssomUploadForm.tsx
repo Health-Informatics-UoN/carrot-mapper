@@ -90,14 +90,13 @@ export function SssomUploadForm({
       : undefined;
   const ready = !!file && !!check?.valid && !wrongSet && !checking;
 
-  const chooseFile = async (chosen: File | null) => {
+  const chooseFile = async (chosen: File) => {
     const requestId = ++checkRequest.current;
     setFile(chosen);
     setCheck(null);
     setSubmitError("");
     setFileError("");
     setChecking(false);
-    if (!chosen) return;
 
     const problem = fileProblem(chosen);
     if (problem) {
@@ -182,15 +181,27 @@ export function SssomUploadForm({
             type="file"
             accept={SSSOM_UPLOAD_ACCEPT}
             disabled={submitting}
-            onChange={(event) =>
-              chooseFile(event.currentTarget.files?.[0] ?? null)
-            }
+            onChange={(event) => {
+              const chosen = event.currentTarget.files?.[0] ?? null;
+              // Clear the input, so choosing the same file again (e.g. after
+              // editing it) fires onChange and the file is read and checked anew.
+              event.currentTarget.value = "";
+              if (chosen) chooseFile(chosen);
+            }}
             aria-required="true"
             aria-invalid={!!fileError}
             aria-describedby={
               fileError ? "registry-sssom-file-error" : undefined
             }
           />
+          {/* The input is cleared after each choice, so name the file here. */}
+          {file && (
+            <p className="text-xs text-muted-foreground">
+              The last chosen file{" "}
+              <span className="font-medium">{file.name}</span> has the following
+              validation results:
+            </p>
+          )}
           {fileError && (
             <p
               id="registry-sssom-file-error"
