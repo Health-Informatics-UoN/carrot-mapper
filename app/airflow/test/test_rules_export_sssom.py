@@ -5,9 +5,11 @@ from decimal import Decimal
 import pytest
 import yaml
 from libs.rules_export.sssom import (
+    REGISTRY_REQUIRED_SLOTS,
     build_mapping_rows,
     creator_label,
     orcid_curie,
+    registry_notes_lines,
     subject_id,
     vocab_curie,
     vocabulary_prefix,
@@ -411,6 +413,173 @@ def test_plain_export_carries_the_scan_reports_set_id(mocker):
     tsv = file_services.build_rules_sssom(1, 2)
     meta, _ = parse(tsv.getvalue().decode("utf-8"))
     assert "mapping_set_id" not in meta
+
+
+SET_URI = (
+    "https://carrot.ac.uk/registry/mapping-sets/0b6c7f0e-5d4b-4c1e-9f57-0c4e2e7b8a11"
+)
+FULL_SET = {
+    "mapping_set_id": SET_URI,
+    "mapping_set_version": "1.0.0",
+    "mapping_set_title": "Demographics",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+}
+
+
+def note_lines(tsv: str) -> list[str]:
+    return [line for line in tsv.splitlines() if line.startswith("##")]
+
+
+def test_registry_notes_name_the_slots_a_registry_needs():
+    tsv = write_sssom_tsv(
+        FEMALE, CREATED, set_metadata={"mapping_set_id": SET_URI}, registry_notes=True
+    )
+    notes = "\n".join(note_lines(tsv))
+    assert "To publish this file to a mappings registry" in notes
+    for slot in ("mapping_set_version", "license", "mapping_set_title"):
+        assert f"##   {slot}: " in notes
+    assert "mapping_set_id" not in notes
+    # the notes come last in the metadata block, and are YAML comments
+    lines = tsv.splitlines()
+    first_column_line = next(i for i, l in enumerate(lines) if not l.startswith("#"))
+    assert lines[first_column_line - 1].startswith("##")
+    meta, rows = parse(tsv)
+    assert meta["mapping_set_id"] == SET_URI and len(rows) == 1
+
+
+def test_no_registry_notes_when_every_slot_is_there_or_not_asked_for():
+    assert (
+        note_lines(
+            write_sssom_tsv(FEMALE, CREATED, set_metadata=FULL_SET, registry_notes=True)
+        )
+        == []
+    )
+    assert note_lines(write_sssom_tsv(FEMALE, CREATED)) == []
+    assert registry_notes_lines(FULL_SET) == []
+    assert len(registry_notes_lines({})) == 1 + len(REGISTRY_REQUIRED_SLOTS)
+
+
+def test_file_with_registry_notes_parses_as_the_registry_reads_it():
+    from libs.registry_import.full_validate_and_load_parse import parse_sssom
+
+    plain = write_sssom_tsv(FEMALE, CREATED, set_metadata={"mapping_set_id": SET_URI})
+    noted = write_sssom_tsv(
+        FEMALE, CREATED, set_metadata={"mapping_set_id": SET_URI}, registry_notes=True
+    )
+    parsed = parse_sssom(noted)
+    assert parsed.issues == []
+    assert parsed.metadata == parse_sssom(plain).metadata
+    assert len(parsed.rows) == 1
+
+
+def test_plain_export_copies_title_and_description_but_never_version_or_license(
+    mocker,
+):
+    from libs.rules_export import file_services
+
+    mocker.patch.object(file_services, "fetch_sssom_rules", return_value=FEMALE)
+    mocker.patch.object(file_services, "get_creator", return_value=("jane", None))
+    published = {
+        "mapping_set_title": "Demographics",
+        "mapping_set_description": "Sex and date of birth",
+        "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "mapping_set_version": "2.0.0",
+        "mapping_set_id": "https://elsewhere.example/set",
+    }
+    tsv = (
+        file_services.build_rules_sssom(
+            1,
+            2,
+            mapping_set_id=SET_URI,
+            set_metadata=published,
+            set_metadata_version="1.2.0",
+        )
+        .getvalue()
+        .decode("utf-8")
+    )
+    meta, _ = parse(tsv)
+    assert meta["mapping_set_id"] == SET_URI
+    assert meta["mapping_set_title"] == "Demographics"
+    assert meta["mapping_set_description"] == "Sex and date of birth"
+    assert "license" not in meta
+    assert "mapping_set_version" not in meta
+    notes = note_lines(tsv)
+    assert notes[0] == (
+        "## mapping_set_title and mapping_set_description copied from version "
+        "1.2.0, the latest published version of this set in the mappings "
+        "registry (CMR): check they still describe these mappings."
+    )
+    added = "\n".join(notes[1:])
+    assert "##   mapping_set_version: " in added and "##   license: " in added
+    assert "mapping_set_title:" not in added
+
+
+def test_copied_note_without_a_version_and_only_for_copied_slots():
+    lines = registry_notes_lines(
+        {"mapping_set_title": "Demographics"},
+        copied_slots=["mapping_set_title", "mapping_set_description"],
+    )
+    assert lines[0] == (
+        "# mapping_set_title copied from the latest published version of this "
+        "set in the mappings registry (CMR): check it still describes these "
+        "mappings."
+    )
+
+
+def test_plain_export_of_an_unpublished_scan_report_says_what_to_add(mocker):
+    from libs.rules_export import file_services
+
+    mocker.patch.object(file_services, "fetch_sssom_rules", return_value=FEMALE)
+    mocker.patch.object(file_services, "get_creator", return_value=("jane", None))
+    tsv = file_services.build_rules_sssom(1, 2, mapping_set_id=SET_URI)
+    notes = "\n".join(note_lines(tsv.getvalue().decode("utf-8")))
+    for slot in ("mapping_set_version", "license", "mapping_set_title"):
+        assert slot in notes
+
+
+def test_plain_export_gives_vocabulary_mappings_their_vocabulary_subject(mocker):
+    from libs.rules_export import file_services
+
+    # as SSSOM_RULES_QUERY returns them: *_concept_id rules, no vocabulary yet
+    rules = [
+        {k: v for k, v in r.items() if not k.startswith("source_vocabulary")}
+        for r in icd10_rules(11, "Z99.1")
+        if r["dest_field"].endswith("_concept_id")
+    ]
+    mocker.patch.object(file_services, "fetch_sssom_rules", return_value=rules)
+    mocker.patch.object(file_services, "get_creator", return_value=("jane", None))
+    lookup = mocker.patch(
+        "libs.rules_export.field_vocabularies.field_vocabularies",
+        return_value={
+            ("deaths.csv", "DEATHCAUSE_DIAG_1_CD"): ("ICD10", "2021 Release")
+        },
+    )
+    tsv = file_services.build_rules_sssom(1, 2, mapping_set_id=SET_URI)
+    meta, rows = parse(tsv.getvalue().decode("utf-8"))
+    lookup.assert_called_once_with(1)
+    assert rows[0]["subject_id"] == "ICD10:Z99.1"
+    assert rows[0]["subject_source_version"] == "2021 Release"
+    assert "ICD10" in meta["curie_map"]
+
+
+def test_plain_export_fails_when_a_vocabulary_mappings_field_has_no_vocabulary(
+    mocker,
+):
+    from libs.rules_export import file_services
+    from libs.rules_export.field_vocabularies import FieldVocabularyError
+
+    rules = [
+        r for r in icd10_rules(11, "Z99.1") if r["dest_field"].endswith("_concept_id")
+    ]
+    mocker.patch.object(file_services, "fetch_sssom_rules", return_value=rules)
+    mocker.patch.object(file_services, "get_creator", return_value=("jane", None))
+    mocker.patch(
+        "libs.rules_export.field_vocabularies.field_vocabularies", return_value={}
+    )
+    status = mocker.patch.object(file_services, "update_job_status")
+    with pytest.raises(FieldVocabularyError, match="DEATHCAUSE_DIAG_1_CD"):
+        file_services.build_rules_sssom(1, 2, mapping_set_id=SET_URI)
+    assert "DEATHCAUSE_DIAG_1_CD" in status.call_args.kwargs["details"]
 
 
 # A code in an ICD10 field (data dictionary), auto-mapped through "Maps to"

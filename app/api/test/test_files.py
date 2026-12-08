@@ -16,17 +16,16 @@ from mapping.models import (
     ScanReportField,
     ScanReportTable,
 )
+from registry.models import License, MappingSet, MappingSetSeries, Origin, Status
 from registry.services import scan_report_set_uri
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from test.registry_test_helper import series_id_for
 
-class TestFileDownloadViewPersonValidation(TestCase):
-    """
-    Rule downloads must fail before any worker is triggered if the scan
-    report has no mapping to the OMOP Person table, since the Person table
-    is mandatory in the OMOP CDM.
-    """
+
+class ScanReportDownloadTestCase(TestCase):
+    """A scan report with a gender field, viewable by the signed-in user."""
 
     def setUp(self):
         User = get_user_model()
@@ -82,6 +81,14 @@ class TestFileDownloadViewPersonValidation(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
+
+class TestFileDownloadViewPersonValidation(ScanReportDownloadTestCase):
+    """
+    Rule downloads must fail before any worker is triggered if the scan
+    report has no mapping to the OMOP Person table, since the Person table
+    is mandatory in the OMOP CDM.
+    """
+
     def _post_download_request(self):
         return self.client.post(
             f"/api/v2/scanreports/{self.scan_report.id}/rules/downloads/",
@@ -118,3 +125,92 @@ class TestFileDownloadViewPersonValidation(TestCase):
             mock_trigger.call_args.args[0]["mapping_set_id"],
             scan_report_set_uri(self.scan_report),
         )
+
+
+class TestSssomExportSetMetadata(ScanReportDownloadTestCase):
+    """
+    An SSSOM export carries the title and description of the scan report's
+    latest published version in the registry, and which version that is (for
+    the file's notes), never its license.
+    """
+
+    def setUp(self):
+        super().setUp()
+        scan_report_concept = ScanReportConcept.objects.create(
+            concept=self.gender_concept,
+            content_type=self.content_type,
+            object_id=self.gender_field.id,
+            creation_type="M",
+        )
+        MappingRule.objects.create(
+            scan_report=self.scan_report,
+            omop_field=self.person_field,
+            source_field=self.gender_field,
+            concept=scan_report_concept,
+        )
+        set_uri = scan_report_set_uri(self.scan_report)
+        self.series = MappingSetSeries.objects.create(
+            set_uri=set_uri, id=series_id_for(set_uri)
+        )
+        self.license, _ = License.objects.get_or_create(
+            id="CC0-1.0",
+            defaults={
+                "license_iri": "https://spdx.org/licenses/CC0-1.0",
+                "spdx_id": "CC0-1.0",
+                "label": "Creative Commons Zero v1.0 Universal",
+            },
+        )
+
+    def make_set(self, version, status, title="Demographics", **kw):
+        return MappingSet.objects.create(
+            series=self.series,
+            set_version=version,
+            title=title,
+            origin_id=Origin.CARROT_DIRECT_PUBLISH,
+            status_id=status,
+            license=self.license,
+            object_source="OMOP",
+            **kw,
+        )
+
+    def export(self, file_type="text/x-sssom+tsv"):
+        with patch("files.views.worker_service.trigger_rules_export") as trigger:
+            response = self.client.post(
+                f"/api/v2/scanreports/{self.scan_report.id}/rules/downloads/",
+                {"scan_report_id": self.scan_report.id, "file_type": file_type},
+            )
+        self.assertEqual(response.status_code, 202)
+        msg = trigger.call_args.args[0]
+        return msg["set_metadata_version"], msg["set_metadata"]
+
+    def test_unpublished_scan_report_sends_none(self):
+        self.assertEqual(self.export(), (None, {}))
+
+    def test_latest_published_version_is_sent_without_its_license(self):
+        self.make_set("1.0.0", Status.PUBLISHED, title="Old title")
+        self.make_set("1.10.0", Status.PUBLISHED, description="Sex and DOB")
+        self.make_set("1.2.0", Status.PUBLISHED, title="Not the highest")
+        self.assertEqual(
+            self.export(),
+            (
+                "1.10.0",
+                {
+                    "mapping_set_title": "Demographics",
+                    "mapping_set_description": "Sex and DOB",
+                },
+            ),
+        )
+
+    def test_withdrawn_and_draft_versions_are_ignored(self):
+        self.make_set("1.0.0", Status.PUBLISHED, title="Published")
+        self.make_set("2.0.0", Status.WITHDRAWN, title="Withdrawn")
+        self.make_set("3.0.0", Status.DRAFT, title="Draft")
+        self.assertEqual(self.export(), ("1.0.0", {"mapping_set_title": "Published"}))
+
+    def test_non_semver_versions_do_not_fail_the_export(self):
+        self.make_set("2026-01-01", Status.PUBLISHED, title="Dated")
+        self.assertEqual(self.export(), (None, {}))
+
+    def test_other_file_types_send_none(self):
+        self.make_set("1.0.0", Status.PUBLISHED)
+        self.assertEqual(self.export("application/json_v1"), (None, {}))
