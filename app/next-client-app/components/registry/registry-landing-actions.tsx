@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Layers, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { enableRegistrySssomUploads } from "@/constants";
 import { PublishToRegistryDialog } from "../scanreports/registry/PublishToRegistryDialog";
 
 export function RegistryLandingActions({ signedIn }: { signedIn: boolean }) {
@@ -16,7 +17,9 @@ export function RegistryLandingActions({ signedIn }: { signedIn: boolean }) {
           <Layers className="size-4" /> All mapping sets
         </Button>
       </Link>
-      {signedIn && <PublishToRegistryDialog type="sssom-upload" />}
+      {signedIn && enableRegistrySssomUploads === "true" && (
+        <PublishToRegistryDialog type="sssom-upload" />
+      )}
     </div>
   );
 }

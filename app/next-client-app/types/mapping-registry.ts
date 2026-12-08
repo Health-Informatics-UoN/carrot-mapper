@@ -124,6 +124,47 @@ export type MappingSetStatus = "DRAFT" | "PUBLISHED" | "WITHDRAWN";
 
 export type ImportJobStatus = "PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED";
 
+/* ---- SSSOM uploads (`imports/`; registry/serializers.py) ---- */
+
+/** A problem found in an uploaded SSSOM file. */
+export type ValidationIssue = {
+  level: "error" | "warning";
+  code: string;
+  message: string;
+  line?: number;
+  column?: string;
+};
+
+/**
+ * The quick check of an uploaded SSSOM file (POST imports/validate/, and the
+ * body of a rejected upload): its issues and what its metadata says.
+ */
+export type SssomUploadCheck = {
+  valid: boolean;
+  issues: ValidationIssue[];
+  set_uri: string;
+  set_version: string;
+  title: string;
+  /** The registry License the file's licence matched; null when none. */
+  license: string | null;
+  description: string;
+};
+
+/** An import job, as its submitter polls it (GET imports/{id}/). */
+export type RegistryImportJob = {
+  id: string;
+  status: ImportJobStatus;
+  origin: string;
+  set_uri: string;
+  set_version: string;
+  validation_issues: ValidationIssue[];
+  /** Written for the submitter; empty unless the job failed. */
+  error_message: string;
+  /** The loaded version; null until the job has succeeded. */
+  mapping_set: { id: string; series: string } | null;
+  created_at: string;
+};
+
 /** The import that loaded a mapping set version. */
 export type ImportProvenance = {
   id: string;

@@ -94,7 +94,10 @@ export function MappingSetSeriesDetails({
               canUploadVersion && (
                 <PublishToRegistryDialog
                   type="sssom-upload"
-                  seriesId={series.id}
+                  setUri={series.set_uri}
+                  // A new version must be higher than every version,
+                  // drafts and withdrawn ones included.
+                  latestVersion={versions[0]?.set_version ?? null}
                 />
               )
             )}
