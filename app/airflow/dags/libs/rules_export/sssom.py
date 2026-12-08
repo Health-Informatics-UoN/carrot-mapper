@@ -443,8 +443,7 @@ def registry_notes_lines(
     missing = [s for s in REGISTRY_REQUIRED_SLOTS if metadata.get(s) in (None, "")]
     if missing:
         lines += [
-            "# To publish this file to a mappings registry (e.g. CMR), add to "
-            "this block:",
+            "# To publish this file to a mappings registry (e.g. CMR), add to this block:",
             *(f"#   {slot}: {REGISTRY_REQUIRED_SLOTS[slot]}" for slot in missing),
             "# Tip: edit this file in a plain text editor (e.g. VS Code, or TextEdit in "
             "plain-text mode) to avoid line wrapping or unexpected formatting.",
