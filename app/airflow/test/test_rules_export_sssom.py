@@ -439,7 +439,7 @@ def test_registry_notes_name_the_slots_a_registry_needs():
     for slot in ("mapping_set_version", "license", "mapping_set_title"):
         assert f"##   {slot}: " in notes
     assert "mapping_set_id" not in notes
-    assert "## Edit this file in a plain text editor" in notes
+    assert "## Tip: edit this file in a plain text editor" in notes
     # the notes come last in the metadata block, and are YAML comments
     lines = tsv.splitlines()
     first_column_line = next(i for i, l in enumerate(lines) if not l.startswith("#"))
