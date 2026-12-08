@@ -128,7 +128,7 @@ export async function validateSssomUpload(
     });
     return { ok: true, check };
   } catch (error) {
-    return uploadFailure(error as ApiError, "Could not check the SSSOM file.");
+    return uploadFailure(error, "Could not check the SSSOM file.");
   }
 }
 
@@ -170,7 +170,7 @@ export async function uploadSssomToRegistry(
     };
   } catch (error) {
     return uploadFailure(
-      error as ApiError,
+      error,
       "Could not upload the SSSOM file. Please try again.",
     );
   }

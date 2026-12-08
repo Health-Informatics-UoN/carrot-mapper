@@ -97,7 +97,7 @@ export const fieldErrorMessage = (data: unknown): string | null => {
 };
 
 export const uploadFailure = (
-  error: ApiError,
+  error: unknown,
   fallback: string,
 ): UploadFailure => {
   if (error instanceof ApiError) {
