@@ -196,6 +196,11 @@ export type MappingSetSeries = {
   created_at: string;
   /** Versions the caller may see, highest version first. */
   versions: MappingSetBrief[];
+  /**
+   * Whether the caller owns the set, so may add versions to it. Registry
+   * admins and other versions' publishers may manage versions but not add them.
+   */
+  can_add_version: boolean;
 };
 
 /** Query parameters accepted by the registry list endpoints. */

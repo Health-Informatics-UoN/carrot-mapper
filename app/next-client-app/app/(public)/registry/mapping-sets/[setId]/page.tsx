@@ -47,7 +47,7 @@ export default async function RegistryMappingSetDetailPage({
   if (!loaded) notFound();
 
   const [canUpload, canSeeScanReport] = await Promise.all([
-    canUploadVersion(loaded.series, loaded.versions),
+    canUploadVersion(loaded.series),
     canSeeSourceScanReport(loaded.series, loaded.versions),
   ]);
 

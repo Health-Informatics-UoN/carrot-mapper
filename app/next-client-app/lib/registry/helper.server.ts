@@ -24,20 +24,18 @@ import request from "../api/request";
  * uploaded from an SSSOM file (Carrot sets get new versions from their Scan
  * Report), when SSSOM uploads are enabled.
  *
- * The series API has no set-level permission, so this asks the newest
- * version, whose `can_manage` covers the set's owner, registry admins and
- * that version's publisher. Only the owner may add versions, so the others
- * see the button but the file check reports `set_uri_not_owned`.
+ * Only the set's owner may add versions; the upload check refuses anyone
+ * else with `set_uri_not_owned`, registry admins and other versions'
+ * publishers included, so they don't get the button.
  */
 export async function canUploadVersion(
   series: MappingSetSeries,
-  versions: MappingSet[],
 ): Promise<boolean> {
   if (enableRegistrySssomUploads !== "true") return false;
-  if (series.source_scan_report || versions.length === 0) return false;
+  if (series.source_scan_report) return false;
   const session = await getServerSession(options);
   if (!session?.token?.user) return false;
-  return canManageNewest(series, versions);
+  return series.can_add_version;
 }
 
 /**
@@ -53,23 +51,15 @@ export async function canSeeSourceScanReport(
   if (!series.source_scan_report) return false;
   const session = await getServerSession(options);
   if (!session?.token?.user) return false;
-  const [canManage, { permissions }] = await Promise.all([
-    canManageNewest(series, versions),
-    getScanReportPermissions(String(series.source_scan_report)),
-  ]);
   // Any permission (CanView, CanEdit, CanAdmin, IsAuthor) means access.
-  return canManage || permissions.length > 0;
-}
-
-// The series API has no set-level permission, so ask the newest version.
-async function canManageNewest(
-  series: MappingSetSeries,
-  versions: MappingSet[],
-): Promise<boolean> {
-  if (versions.length === 0) return false;
-  const newest = await getMappingSetVersion(series.id, versions[0].id).catch(
-    () => null,
+  const { permissions } = await getScanReportPermissions(
+    String(series.source_scan_report),
   );
+  if (permissions.length > 0) return true;
+  // The series has no set-level permission, so ask its newest version.
+  const newest = versions[0]
+    ? await getMappingSetVersion(series.id, versions[0].id).catch(() => null)
+    : null;
   return newest?.can_manage ?? false;
 }
 
