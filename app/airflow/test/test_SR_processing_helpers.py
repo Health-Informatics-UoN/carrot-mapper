@@ -91,3 +91,17 @@ def test_get_unique_table_names(tmp_path):
     )
     ws = load_workbook(path, read_only=True)["Field Overview"]
     assert get_unique_table_names(ws) == ["t1.csv", "t2.csv"]
+
+
+def test_transform_scan_report_sheet_table_odd_header_width(tmp_path):
+    path = _save(
+        tmp_path,
+        {
+            "t": [
+                ["a", "Frequency", "b"],
+                ["x", 1, "y"],
+            ]
+        },
+    )
+    result = transform_scan_report_sheet_table(load_workbook(path, read_only=True)["t"])
+    assert dict(result) == {"a": [("x", 1)], "b": [("y", None)]}

@@ -36,7 +36,13 @@ def read_sheet_values(sheet: Worksheet) -> List[Tuple[Any, ...]]:
         # exactly the same way (calculate_dimension raises on an empty sheet).
         # This is cheap, as there's nothing to parse.
         sheet.calculate_dimension(force=True)  # type: ignore
-    return [tuple(row) + (None,) * (max_col - len(row)) for row in rows[:max_row]]
+    del rows[max_row:]
+    for i, row in enumerate(rows):
+        if len(row) < max_col:
+            rows[i] = tuple(row) + (None,) * (max_col - len(row))
+        elif not isinstance(row, tuple):
+            rows[i] = tuple(row)
+    return rows
 
 
 def get_unique_table_names(worksheet: Worksheet) -> List[str]:
@@ -128,7 +134,11 @@ def transform_scan_report_sheet_table(sheet: Worksheet) -> defaultdict[Any, List
     d = defaultdict(list)
     for full_row in rows[1:]:
         # Only the header columns, as iter_rows(max_col=len(sheet_headers) * 2) gave
-        row = full_row[:row_width] + (None,) * (row_width - len(full_row))
+        row = (
+            full_row
+            if len(full_row) == row_width
+            else full_row[:row_width] + (None,) * (row_width - len(full_row))
+        )
         # Set boolean to track whether we hit a blank row for early exit below.
         this_row_empty = True
         # Iterate across the pairs of cells in the row. If the pair is non-empty,

@@ -34,27 +34,70 @@ class Command(BaseCommand):
                 )
 
     def _create_index(self, name, table, columns):
+        schema, _, _ = table.rpartition(".")
+        index_regclass = f"{schema}.{name}" if schema else name
+        lock_acquired = False
         with connection.cursor() as cursor:
-            # Building an index on the full vocabulary can take longer than the
-            # API's usual statement timeout; this is a one-off at startup.
-            cursor.execute("SET statement_timeout = 0")
-            # But don't hold up startup waiting for the table, e.g. while the
-            # vocabulary is being loaded, or another instance is building it.
-            cursor.execute("SET lock_timeout = '10s'")
-            cursor.execute("SELECT to_regclass(%s)", [table])
-            if cursor.fetchone()[0] is None:
-                self.stdout.write(
-                    self.style.WARNING(
-                        f"Table {table} does not exist yet, skipping index {name}."
+            try:
+                # Building an index on the full vocabulary can take longer than the
+                # API's usual statement timeout; this is a one-off at startup.
+                cursor.execute("SET statement_timeout = 0")
+                # But don't hold up startup waiting for the table, e.g. while the
+                # vocabulary is being loaded.
+                cursor.execute("SET lock_timeout = '10s'")
+                cursor.execute("SELECT to_regclass(%s)", [table])
+                if cursor.fetchone()[0] is None:
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"Table {table} does not exist yet, skipping index {name}."
+                        )
                     )
+                    return
+
+                # Avoid duplicate index builds when multiple API replicas start
+                # concurrently (CREATE INDEX takes a SHARE lock, which does not
+                # block another CREATE INDEX until commit time).
+                cursor.execute(
+                    "SELECT pg_try_advisory_lock(hashtext(%s))", [index_regclass]
                 )
-                return
-            cursor.execute("SELECT to_regclass(%s)", [f"omop.{name}"])
-            if cursor.fetchone()[0] is not None:
-                self.stdout.write(f"Index {name} already exists.")
-                return
-            self.stdout.write(f"Creating index {name} on {table}...")
-            cursor.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} {columns}")
-            # Statistics on the new index's expression, so the planner uses it
-            cursor.execute(f"ANALYZE {table}")
-            self.stdout.write(self.style.SUCCESS(f"Created index {name}."))
+                lock_acquired = bool(cursor.fetchone()[0])
+                if not lock_acquired:
+                    self.stdout.write(
+                        f"Index {name} is currently being created by another process, skipping."
+                    )
+                    return
+
+                cursor.execute(
+                    "SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass(%s)",
+                    [index_regclass],
+                )
+                row = cursor.fetchone()
+                if row is not None:
+                    if row[0]:
+                        self.stdout.write(f"Index {name} already exists.")
+                        return
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"Index {name} exists but is invalid, recreating..."
+                        )
+                    )
+                    cursor.execute(f"DROP INDEX IF EXISTS {index_regclass}")
+
+                self.stdout.write(f"Creating index {name} on {table}...")
+                cursor.execute(
+                    f"CREATE INDEX IF NOT EXISTS {name} ON {table} {columns}"
+                )
+                # Statistics on the new index's expression, so the planner uses it
+                cursor.execute(f"ANALYZE {table}")
+                self.stdout.write(self.style.SUCCESS(f"Created index {name}."))
+            finally:
+                try:
+                    if lock_acquired:
+                        cursor.execute(
+                            "SELECT pg_advisory_unlock(hashtext(%s))",
+                            [index_regclass],
+                        )
+                    cursor.execute("RESET statement_timeout")
+                    cursor.execute("RESET lock_timeout")
+                except DatabaseError:
+                    pass
