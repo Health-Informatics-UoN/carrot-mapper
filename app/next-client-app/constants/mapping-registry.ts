@@ -116,8 +116,8 @@ export const DEFAULT_PUBLISH_LICENSE = "CC0-1.0";
 
 // SSSOM files accepted for upload to the Registry, and the multipart form
 // field the file is sent in. Keep in sync with the Django SSSOM upload view.
-export const SSSOM_UPLOAD_ACCEPT = ".sssom.tsv,text/tab-separated-values";
-export const SSSOM_UPLOAD_EXTENSIONS = [".sssom.tsv", ".tsv"];
+export const SSSOM_UPLOAD_ACCEPT = ".tsv,text/tab-separated-values";
+export const SSSOM_UPLOAD_EXTENSIONS = [".tsv"];
 export const SSSOM_UPLOAD_FILE_FIELD = "file";
 // Largest SSSOM file the upload form accepts: 1 MB under the request limit
 // (MAX_FILE_SIZE_BYTES, Next's server action body limit, which matches the
