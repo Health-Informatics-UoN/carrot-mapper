@@ -17,7 +17,7 @@ import {
   SSSOM_UPLOAD_FILE_FIELD,
 } from "@/constants/mapping-registry";
 import { ApiError } from "../api/error";
-import { RegistryPublishJob } from "@/api/registry";
+import type { RegistryPublishJob } from "@/api/registry";
 import request from "../api/request";
 
 /**
