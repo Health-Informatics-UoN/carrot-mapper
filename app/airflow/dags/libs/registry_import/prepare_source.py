@@ -34,6 +34,10 @@ from libs.registry_import.helpers import (
     job_file_key,
     temp_rules_table_suffix,
 )
+from libs.rules_export.field_vocabularies import (
+    FieldVocabularyError,
+    add_source_vocabularies,
+)
 from libs.rules_export.file_services import fetch_sssom_rules, get_creator
 from libs.rules_export.sssom import write_sssom_tsv
 from libs.settings import AIRFLOW_DEBUG_MODE, REGISTRY_SSSOM_CONTAINER
@@ -74,6 +78,12 @@ def build_direct_publish_file(params: dict[str, Any]) -> str:
             raise AirflowFailException(
                 f"Scan report {scan_report_id} has no mappings to publish"
             )
+        # A vocabulary ("V") mapping's subject is its code in its field's
+        # vocabulary (e.g. ICD10:Z99.1), from the scan report's data dictionary.
+        try:
+            add_source_vocabularies(scan_report_id, rules)
+        except FieldVocabularyError as e:
+            raise AirflowFailException(str(e)) from e
         # The publishing user is the set's creator: their name and, if it's in
         # their profile, ORCID iD always go in the metadata block. Each mapping's
         # author (author_id) is only written if the user opted in.
