@@ -21,12 +21,15 @@ export function MappingSetSeriesDetails({
   series,
   versions,
   canUploadVersion,
+  canSeeSourceScanReport,
 }: {
   series: MappingSetSeries;
   /** The series' versions with full details, newest first. */
   versions: MappingSet[];
   /** Whether the caller may upload a new version of this (uploaded) set. */
   canUploadVersion: boolean;
+  /** Whether the caller may manage the set or open its source Scan Report. */
+  canSeeSourceScanReport: boolean;
 }) {
   const latestId = latestPublishedId(series);
   const latest = versions.find((version) => version.id === latestId);
@@ -48,7 +51,7 @@ export function MappingSetSeriesDetails({
       <div className="space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Mapping set details</h2>
-          {series.source_scan_report && (
+          {series.source_scan_report && canSeeSourceScanReport && (
             <Button asChild size="sm" variant="outline">
               <Link href={`/scanreports/${series.source_scan_report}`}>
                 Source scan report in Mapper

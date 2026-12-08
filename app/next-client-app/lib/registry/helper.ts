@@ -1,4 +1,5 @@
 import { getMappingSetVersion } from "@/api/registry-read";
+import { getScanReportPermissions } from "@/api/scanreports";
 import {
   LifecycleResult,
   MappingSet,
@@ -37,6 +38,36 @@ export async function canUploadVersion(
   if (series.source_scan_report || versions.length === 0) return false;
   const session = await getServerSession(options);
   if (!session?.token?.user) return false;
+  return canManageNewest(series, versions);
+}
+
+/**
+ * Whether to link the caller to the set's source Scan Report in Mapper: for
+ * signed-in users who may manage the set (its newest version's `can_manage`)
+ * or who can open that Scan Report. Others, including signed-in users without
+ * access to the Scan Report, would only reach a page they can't see.
+ */
+export async function canSeeSourceScanReport(
+  series: MappingSetSeries,
+  versions: MappingSet[],
+): Promise<boolean> {
+  if (!series.source_scan_report) return false;
+  const session = await getServerSession(options);
+  if (!session?.token?.user) return false;
+  const [canManage, { permissions }] = await Promise.all([
+    canManageNewest(series, versions),
+    getScanReportPermissions(String(series.source_scan_report)),
+  ]);
+  // Any permission (CanView, CanEdit, CanAdmin, IsAuthor) means access.
+  return canManage || permissions.length > 0;
+}
+
+// The series API has no set-level permission, so ask the newest version.
+async function canManageNewest(
+  series: MappingSetSeries,
+  versions: MappingSet[],
+): Promise<boolean> {
+  if (versions.length === 0) return false;
   const newest = await getMappingSetVersion(series.id, versions[0].id).catch(
     () => null,
   );
