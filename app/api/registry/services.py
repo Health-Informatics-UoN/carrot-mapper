@@ -42,7 +42,13 @@ from registry.validation import (
     in_flight_import,
     validate_upload,
 )
-from registry.versions import NotSemVer, ReleaseType, bump, latest_semver
+from registry.versions import (
+    NotSemVer,
+    ReleaseType,
+    bump,
+    latest_semver,
+    parse_semver,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +77,36 @@ class UploadRejected(Exception):
 
 def scan_report_set_uri(scan_report: ScanReport) -> str:
     return f"{CARROT_MAPPING_SET_NAMESPACE}{scan_report.uuid}"
+
+
+def latest_published_set_metadata(
+    scan_report: ScanReport,
+) -> tuple[str | None, dict[str, str]]:
+    """
+    The highest PUBLISHED version of the scan report's mapping set and its
+    SSSOM title and description (empty values left out), for its plain SSSOM
+    exports (the rules_export DAG's build_rules_sssom); (None, {}) if it has
+    none. Not the license, which the publisher chooses each time they publish,
+    and the version only to say where the metadata came from: the scan
+    report's mappings may have changed since.
+    """
+    versions = [
+        (parts, mapping_set)
+        for mapping_set in MappingSet.objects.filter(
+            series__set_uri=scan_report_set_uri(scan_report),
+            status_id=Status.PUBLISHED,
+        ).only("set_version", "title", "description")
+        # a non-SemVer version can't be ordered; an export mustn't fail on it
+        if (parts := parse_semver(mapping_set.set_version)) is not None
+    ]
+    if not versions:
+        return None, {}
+    latest = max(versions, key=lambda v: v[0])[1]
+    metadata = {
+        "mapping_set_title": latest.title,
+        "mapping_set_description": latest.description,
+    }
+    return latest.set_version, {slot: v for slot, v in metadata.items() if v}
 
 
 def scan_report_has_publishable_mappings(scan_report: ScanReport) -> bool:
