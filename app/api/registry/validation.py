@@ -374,6 +374,11 @@ def _check_set(metadata: dict[str, Any], report: ValidationReport) -> None:
             )
 
 
+def megabytes(size: int) -> str:
+    """A file size for people: 31457280 -> '30 MB', 31500000 -> '30.04 MB'."""
+    return f"{round(size / (1024 * 1024), 2):g} MB"
+
+
 def validate_upload(upload: UploadedFile) -> ValidationReport:
     """Check an uploaded file and its metadata block. Touches nothing."""
     report = ValidationReport()
@@ -387,7 +392,7 @@ def validate_upload(upload: UploadedFile) -> ValidationReport:
     if upload.size > limit:
         report.error(
             "file_too_large",
-            f"The file is {upload.size} bytes; the limit is {limit}",
+            f"The file is {megabytes(upload.size)}; the limit is {megabytes(limit)}",
         )
     if not report.valid:
         return report

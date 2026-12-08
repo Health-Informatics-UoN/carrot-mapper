@@ -38,6 +38,7 @@ from registry.filters import (
     TermFilter,
     version_order,
 )
+from registry.import_helpers import job_set_identity
 from registry.models import (
     ImportJob,
     License,
@@ -73,7 +74,6 @@ from registry.serializers import (
     RegistryUploadValidationSerializer,
     ScanReportRegistryPublishSerializer,
     TermSerializer,
-    job_set_identity,
 )
 from registry.services import (
     UploadRejected,

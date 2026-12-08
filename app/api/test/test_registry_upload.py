@@ -19,6 +19,7 @@ from registry.models import (
     Origin,
     Status,
 )
+from registry.validation import validate_upload
 from rest_framework.test import APIClient
 
 BASE = "/api/v2/registry/imports/"
@@ -168,6 +169,14 @@ class TestValidate(UploadTestBase):
         self.assert_rejected(b"", "missing_metadata")
         with override_settings(REGISTRY_UPLOAD_MAX_BYTES=10):
             self.assert_rejected(sssom(), "file_too_large")
+
+    def test_size_limit_is_reported_in_megabytes(self):
+        with override_settings(REGISTRY_UPLOAD_MAX_BYTES=30 * 1024 * 1024):
+            big = SimpleUploadedFile("set.sssom.tsv", b"")
+            big.size = 31_500_000
+            issue = validate_upload(big).issues[0]
+        self.assertEqual(issue["code"], "file_too_large")
+        self.assertEqual(issue["message"], "The file is 30.04 MB; the limit is 30 MB")
 
     def test_tsv_extension_and_byte_order_mark_are_accepted(self):
         r = self.validate(b"\xef\xbb\xbf" + sssom(), name="set.TSV")
@@ -628,13 +637,13 @@ class TestUnfinishedImports(UploadTestBase):
 class TestUploadIdempotencyUnderLock(UploadTestBase):
     def test_key_check_runs_inside_the_lock(self):
         locks = []
-        real_lock = services._lock_set_identity
+        real_lock = services.lock_set_identity
 
         def record(key):
             locks.append(key)
             real_lock(key)
 
-        with patch.object(services, "_lock_set_identity", side_effect=record):
+        with patch.object(services, "lock_set_identity", side_effect=record):
             self.upload(headers={"Idempotency-Key": "abc"})
         self.assertEqual(locks[0], f"idempotency:{self.user.pk}:abc")
 

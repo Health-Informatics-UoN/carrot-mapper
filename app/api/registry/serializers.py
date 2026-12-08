@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from registry.import_helpers import job_set_identity
 from registry.models import (
     REGISTRY_TERMS_VERSION,
     ImportJob,
@@ -159,7 +160,11 @@ class RegistryUploadValidationSerializer(serializers.Serializer):
     set_uri = serializers.CharField()
     set_version = serializers.CharField()
     title = serializers.CharField()
-    license = serializers.CharField(allow_null=True)
+    license = serializers.CharField(
+        allow_null=True,
+        help_text="The registry License the file's licence matched; null when "
+        "it is missing or matched none (see the license_not_allowed issue).",
+    )
     description = serializers.CharField(allow_blank=True)
 
 
@@ -315,18 +320,6 @@ class MappingSetSeriesSerializer(serializers.ModelSerializer):
     def get_versions(self, obj) -> list[dict]:
         # Set by the view: only the versions the caller may see.
         return MappingSetBriefSerializer(obj.visible_versions, many=True).data
-
-
-def job_set_identity(job: ImportJob) -> tuple[str, str]:
-    """
-    The (set_uri, set_version) a job imports, as far as it's known before it
-    finishes: from an upload's file, or a direct publish's overrides.
-    """
-    params = job.params or {}
-    overrides = params.get("overrides") or {}
-    set_uri = params.get("set_uri") or overrides.get("set_uri") or ""
-    set_version = params.get("set_version") or overrides.get("set_version") or ""
-    return str(set_uri), str(set_version)
 
 
 class ImportJobSerializer(serializers.ModelSerializer):

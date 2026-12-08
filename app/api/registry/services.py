@@ -7,7 +7,7 @@ from activity_log.models import ScopeType, Verb
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import UploadedFile
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import F, QuerySet
 from django.utils import timezone
 from mapping.models import MappingRule, ScanReport
@@ -17,6 +17,14 @@ from services.activity_log import record as record_activity
 from services.storage_service import StorageService
 from services.worker_service import get_worker_service
 
+from registry.import_helpers import (
+    IMPORT_NOT_STARTED,
+    add_in_flight_conflict,
+    earlier_upload_with_key,
+    fail_unstarted_job,
+    is_same_upload,
+    lock_set_identity,
+)
 from registry.models import (
     CARROT_MAPPING_SET_NAMESPACE,
     REGISTRY_TERMS_VERSION,
@@ -48,7 +56,7 @@ class PublishConflict(APIException):
 
 class WorkerUnavailable(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    default_detail = "The registry import could not be started, please try again later."
+    default_detail = IMPORT_NOT_STARTED
     default_code = "worker_unavailable"
 
 
@@ -336,69 +344,18 @@ def withdraw_mapping_set(mapping_set_id, user: User, reason: str) -> None:
     logger.info("User %s withdrew mapping set %s", user.pk, mapping_set_id)
 
 
-def _fail_unstarted_job(job: ImportJob) -> None:
-    job.status = ImportJobStatus.FAILED
-    job.error_message = WorkerUnavailable.default_detail
-    job.finished_at = timezone.now()
-    job.save(update_fields=["status", "error_message", "finished_at"])
-
-
 def _trigger_import(job: ImportJob, conf: dict[str, Any]) -> None:
     """Start the DAG, or mark the job FAILED and raise WorkerUnavailable (503)."""
     try:
         dag_run_id = worker_service.trigger_registry_import(conf)
     except Exception as e:
         logger.exception("Failed to trigger registry import for job %s", job.id)
-        _fail_unstarted_job(job)
+        fail_unstarted_job(job)
         raise WorkerUnavailable() from e
 
     # update_fields so a DAG that has already set the job RUNNING isn't overwritten.
     job.dag_run_id = dag_run_id or ""
     job.save(update_fields=["dag_run_id"])
-
-
-def _is_same_upload(job: ImportJob, report: ValidationReport, user, status) -> bool:
-    return (
-        job.submitted_by_id == user.pk
-        and job.params.get("sha256") == report.sha256
-        and job.params.get("overrides", {}).get("status") == status
-    )
-
-
-def _lock_set_identity(set_uri: str) -> None:
-    """
-    Serialise submissions of one set_uri until the transaction ends, so two
-    requests can't both pass the checks. The key differs from the DAG's load
-    lock: a request must not wait for a long-running load.
-    """
-    with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-            [f"registry-submit:{set_uri}"],
-        )
-
-
-def _add_in_flight_conflict(report: ValidationReport, job: ImportJob) -> None:
-    report.error(
-        "version_in_flight",
-        f"Version {report.set_version!r} of this mapping set is already being "
-        f"imported (job {job.id})",
-        column="mapping_set_version",
-    )
-
-
-def _earlier_upload_with_key(user, idempotency_key: str) -> ImportJob | None:
-    """The user's upload sent with this Idempotency-Key, unless it failed."""
-    return (
-        ImportJob.objects.filter(
-            submitted_by=user,
-            origin_id=Origin.SSSOM_UPLOAD,
-            params__idempotency_key=idempotency_key,
-        )
-        .exclude(status=ImportJobStatus.FAILED)
-        .order_by("created_at")
-        .first()
-    )
 
 
 def dry_run_upload(upload: UploadedFile, user: User) -> ValidationReport:
@@ -421,7 +378,7 @@ def dry_run_upload(upload: UploadedFile, user: User) -> ValidationReport:
             f"This file is already being imported (job {in_flight.id})",
         )
     else:
-        _add_in_flight_conflict(report, in_flight)
+        add_in_flight_conflict(report, in_flight)
     return report
 
 
@@ -465,8 +422,8 @@ def submit_upload(
     with transaction.atomic():
         if idempotency_key and report.sha256:
             # Under a lock, so two requests with one key can't both pass.
-            _lock_set_identity(f"idempotency:{user.pk}:{idempotency_key}")
-            earlier = _earlier_upload_with_key(user, idempotency_key)
+            lock_set_identity(f"idempotency:{user.pk}:{idempotency_key}")
+            earlier = earlier_upload_with_key(user, idempotency_key)
             if earlier is not None:
                 if earlier.params.get("sha256") == report.sha256:
                     return earlier, report, False
@@ -478,12 +435,12 @@ def submit_upload(
         if not report.valid:
             raise UploadRejected(report, status.HTTP_400_BAD_REQUEST)
 
-        _lock_set_identity(report.set_uri)
+        lock_set_identity(report.set_uri)
         in_flight = in_flight_import(report.set_uri, report.set_version)
         if in_flight is not None:
-            if _is_same_upload(in_flight, report, user, requested_status):
+            if is_same_upload(in_flight, report, user, requested_status):
                 return in_flight, report, False
-            _add_in_flight_conflict(report, in_flight)
+            add_in_flight_conflict(report, in_flight)
             raise UploadRejected(report, status.HTTP_409_CONFLICT)
         apply_set_title(report)
         check_set_identity(report, user)
@@ -525,7 +482,7 @@ def submit_upload(
         )
     except Exception as e:
         logger.exception("Failed to store the SSSOM file of import job %s", job.id)
-        _fail_unstarted_job(job)
+        fail_unstarted_job(job)
         raise WorkerUnavailable() from e
 
     _trigger_import(job, {"import_job_id": str(job.id), **conf})
