@@ -240,7 +240,7 @@ class ImportJobListView(ListAPIView):
     The caller's own registry imports, newest first (GET), or submit an SSSOM
     file for import (POST).
 
-    A POST checks the file's metadata and first rows, stores it and starts the
+    A POST checks the file's metadata, stores it and starts the
     import, returning the job to poll. Repeating an upload that is still being
     imported returns the same job, as does repeating an `Idempotency-Key`.
     """
