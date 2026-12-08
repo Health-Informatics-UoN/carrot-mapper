@@ -124,6 +124,15 @@ def test_parse_accepts_any_consistent_space_after_hash():
     assert parse_sssom(text).metadata["curie_map"]["HP"].endswith("HP_")
 
 
+def test_parse_ignores_trailing_tabs_on_metadata_lines_saved_by_excel():
+    padded = "".join(
+        line + "\t\t\t\r\n" for line in HEADER.splitlines()
+    )
+    parsed = parse_sssom(padded + COLUMNS + ROW)
+    assert parsed.issues == []
+    assert parsed.metadata == parse_sssom(HEADER + COLUMNS + ROW).metadata
+
+
 def test_parse_reports_invalid_yaml():
     parsed = parse_sssom("#curie_map: [unclosed\n" + COLUMNS + ROW)
     assert [i.code for i in parsed.issues] == ["invalid_metadata"]
