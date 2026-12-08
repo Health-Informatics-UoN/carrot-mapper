@@ -235,14 +235,16 @@ class ImportValidateView(GenericAPIView):
         return Response(RegistryUploadValidationSerializer(report.as_dict()).data)
 
 
-class ImportJobListView(ListAPIView):
+class SSSOMImportView(ListAPIView):
     """
-    The caller's own registry imports, newest first (GET), or submit an SSSOM
-    file for import (POST).
+    Upload an SSSOM file to the registry (POST), or list the caller's own
+    imports, newest first (GET).
 
-    A POST checks the file's metadata, stores it and starts the
-    import, returning the job to poll. Repeating an upload that is still being
-    imported returns the same job, as does repeating an `Idempotency-Key`.
+    A POST checks the file's metadata, stores it and starts the import,
+    returning the job to poll at imports/{id}/. Repeating an upload that is
+    still being imported returns the same job, as does repeating an
+    `Idempotency-Key`. The GET list is for finding jobs again without their
+    id (a "My imports" page, or a client that lost the POST's response).
     """
 
     serializer_class = ImportJobSerializer

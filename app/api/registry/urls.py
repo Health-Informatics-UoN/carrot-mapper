@@ -58,7 +58,7 @@ urlpatterns = [
         name="registry-justification-list",
     ),
     # Write
-    path("imports/", views.ImportJobListView.as_view(), name="registry-import-list"),
+    path("imports/", views.SSSOMImportView.as_view(), name="registry-import-list"),
     path(
         "imports/validate/",
         views.ImportValidateView.as_view(),
