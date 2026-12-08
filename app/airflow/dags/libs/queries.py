@@ -592,6 +592,12 @@ create_update_temp_rules_table_query = """
             source_field,
             source_table,
             term_mapping_value,
+            domain,
+            standard_concept,
+            concept_class,
+            vocabulary,
+            valid_start_date,
+            valid_end_date,
             creation_type,
             confidence,
             description,
@@ -612,6 +618,7 @@ create_update_temp_rules_table_query = """
                 ) THEN sr_value.value
                 ELSE NULL
             END AS term_mapping_value,
+            %(concept_details)s,
             sr_concept.creation_type,
             sr_concept.confidence,
             sr_concept.description,
@@ -627,8 +634,26 @@ create_update_temp_rules_table_query = """
             WHERE app_label = 'mapping' AND model = 'scanreportvalue'
         )
         LEFT JOIN omop.concept AS omop_concept ON sr_concept.concept_id = omop_concept.concept_id
-        WHERE mapping_rule.scan_report_id = %(scan_report_id)s;
+        WHERE mapping_rule.scan_report_id = %(scan_report_id)s
+        %(rules_filter)s;
 """
+
+# concept_details for create_update_temp_rules_table_query: the concept's domain,
+# standard_concept, concept_class, vocabulary and validity dates. Only the CSV
+# export uses them, so they're only filled in for it (from the omop.concept join
+# the query already has, rather than a second pass over the table); writing them
+# for every export would cost more than it saves.
+CONCEPT_DETAILS = (
+    "omop_concept.domain_id, omop_concept.standard_concept, "
+    "omop_concept.concept_class_id, omop_concept.vocabulary_id, "
+    "omop_concept.valid_start_date, omop_concept.valid_end_date"
+)
+NO_CONCEPT_DETAILS = "NULL, NULL, NULL, NULL, NULL::date, NULL::date"
+
+# rules_filter for create_update_temp_rules_table_query when the table is only
+# read by SSSOM_RULES_QUERY (SSSOM exports, registry publishes), which only uses
+# the *_concept_id rules: there's no need to write the rest (most of them).
+SSSOM_RULES_FILTER = "AND right(omop_field.field, 11) = '_concept_id'"
 
 
 create_file_entry_query = """

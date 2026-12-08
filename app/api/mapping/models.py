@@ -168,10 +168,6 @@ class ScanReportConcept(BaseModel):
         app_label = "mapping"
         indexes = [
             models.Index(
-                fields=["object_id", "content_type"],
-                name="idx_sr_concept_obj_content",
-            ),
-            models.Index(
                 fields=["object_id", "content_type", "concept"],
                 name="idx_src_obj_content_concept",
             ),
@@ -367,11 +363,15 @@ class MappingRule(BaseModel):
     """
 
     # save the scan_report link to make it easier when performing lookups on scan_report_id
-    scan_report = models.ForeignKey(ScanReport, on_delete=models.CASCADE)
+    # (no separate index: idx_mappingrule_sr_concept starts with scan_report)
+    scan_report = models.ForeignKey(
+        ScanReport, on_delete=models.CASCADE, db_index=False
+    )
 
     # connect the rule to a destination_field (and therefore destination_table)
     # e.g. condition_concept_id
-    omop_field = models.ForeignKey(OmopField, on_delete=models.CASCADE)
+    # (no separate index: idx_maprule_omop_scr_fields starts with omop_field)
+    omop_field = models.ForeignKey(OmopField, on_delete=models.CASCADE, db_index=False)
 
     # connect the rule with a source_field (and therefore source_table)
     source_field = models.ForeignKey(
@@ -402,14 +402,17 @@ class ScanReportValue(BaseModel):
     Model for a Scan Report Value.
     """
 
-    scan_report_field = models.ForeignKey(ScanReportField, on_delete=models.CASCADE)
-    value = models.CharField(max_length=2048, db_index=True)
+    # No separate indexes on these: values are only ever looked up within a field,
+    # which idx_sr_value_field_value covers, and each extra index slows down
+    # inserting a scan report's values.
+    scan_report_field = models.ForeignKey(
+        ScanReportField, on_delete=models.CASCADE, db_index=False
+    )
+    value = models.CharField(max_length=2048)
     frequency = models.IntegerField()
     conceptID = models.IntegerField(default=-1)  # TODO rename it to concept_id
     concepts = GenericRelation(ScanReportConcept)
-    value_description = models.CharField(
-        max_length=512, blank=True, null=True, db_index=True
-    )
+    value_description = models.CharField(max_length=512, blank=True, null=True)
     mapping_recommendations = GenericRelation(MappingRecommendation)
 
     class Meta:

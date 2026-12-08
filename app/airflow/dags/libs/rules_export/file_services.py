@@ -39,21 +39,8 @@ def build_rules_csv(scan_report_id: int) -> BytesIO:
         - BytesIO, the rules in CSV format
     """
     try:
-        #  Update the temp table with the concept information (only for CSV file generation)
-        update_temp_rules_table_query = """
-            UPDATE temp_rules_export_%(scan_report_id)s_csv AS temp_rules
-            SET domain = omop_concept.domain_id,
-                standard_concept = omop_concept.standard_concept,
-                concept_class = omop_concept.concept_class_id,
-                vocabulary = omop_concept.vocabulary_id,
-                valid_start_date = omop_concept.valid_start_date,
-                valid_end_date = omop_concept.valid_end_date
-            FROM omop.concept AS omop_concept
-            WHERE temp_rules.concept_id = omop_concept.concept_id;
-        """
-        pg_hook.run(
-            update_temp_rules_table_query, parameters={"scan_report_id": scan_report_id}
-        )
+        # The concept's details (domain, vocabulary, ...) are filled in when the
+        # temp table is created (create_update_temp_rules_table_query)
         rules = _fetch_rows(
             "SELECT * FROM temp_rules_export_%(scan_report_id)s_csv ORDER BY sr_concept_id;",
             scan_report_id,
