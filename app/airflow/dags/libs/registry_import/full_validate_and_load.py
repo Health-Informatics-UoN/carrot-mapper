@@ -122,7 +122,7 @@ def _read_and_check(params: dict[str, Any], file_key: str) -> ImportPlan:
 
 
 def _licenses() -> list[LicenseRow]:
-    """The registry's Licenses: the open-licence allowlist, plus deprecated ones."""
+    """The Licenses a new import may use: the open allowlist, not retired ones."""
     return [
         LicenseRow(id, iri, tuple(see_also or ()), is_deprecated)
         for id, iri, see_also, is_deprecated in pg_hook.get_records(
