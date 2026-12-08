@@ -216,6 +216,7 @@ SPECTACULAR_SETTINGS = {
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "ENUM_NAME_OVERRIDES": {
         "RegistryImportJobStatusEnum": "registry.models.ImportJobStatus",
+        "RegistryUploadStatusEnum": "registry.serializers.UPLOAD_STATUS_CHOICES",
     },
 }
 # Static files (CSS, JavaScript, Images)
@@ -233,6 +234,21 @@ SESSION_COOKIE_AGE = 86400  # session length is 24 hours
 # Storage container/bucket holding registry SSSOM files.
 # Must match the Airflow REGISTRY_SSSOM_CONTAINER.
 REGISTRY_SSSOM_CONTAINER = os.environ.get("REGISTRY_SSSOM_CONTAINER", "registry-sssom")
+# Largest SSSOM file POST imports/ accepts, in bytes. Django receives the whole
+# file before this is checked, so also cap the request body size at the proxy
+# (e.g. nginx client_max_body_size) a little above it.
+REGISTRY_UPLOAD_MAX_BYTES = int(
+    os.environ.get("REGISTRY_UPLOAD_MAX_BYTES", 30 * 1024 * 1024)
+)
+# When a PENDING import job stops blocking its set version: without a DAG run
+# id (the worker died before triggering it), and with one (the run never
+# started). See registry.validation.unfinished_imports.
+REGISTRY_IMPORT_UNTRIGGERED_SECONDS = int(
+    os.environ.get("REGISTRY_IMPORT_UNTRIGGERED_SECONDS", 10 * 60)
+)
+REGISTRY_IMPORT_STALE_PENDING_SECONDS = int(
+    os.environ.get("REGISTRY_IMPORT_STALE_PENDING_SECONDS", 60 * 60)
+)
 # pg_trgm word-similarity cut-off (0-1) for fuzzy search.
 # Lower finds more misspellings but returns noisier results.
 REGISTRY_TRIGRAM_THRESHOLD = float(os.environ.get("REGISTRY_TRIGRAM_THRESHOLD", "0.5"))

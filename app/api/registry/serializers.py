@@ -2,6 +2,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from registry.import_helpers import job_set_identity
 from registry.models import (
     REGISTRY_TERMS_VERSION,
     ImportJob,
@@ -30,7 +31,37 @@ class LicenseSerializer(serializers.ModelSerializer):
         fields = ["id", "license_iri", "label", "is_open", "is_deprecated"]
 
 
-class ScanReportRegistryPublishSerializer(serializers.Serializer):
+class RegistryTermsSerializer(serializers.Serializer):
+    """
+    The publisher's acceptance of the Registry Terms, which every way of
+    publishing to the registry requires and records on the ImportJob.
+    """
+
+    accept_terms = serializers.BooleanField(
+        help_text=(
+            "Must be true: the publisher accepts the Carrot Mapping Registry "
+            "Terms (/registry/terms). Recorded on the import job."
+        ),
+    )
+    terms_version = serializers.CharField()
+
+    def validate_accept_terms(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError(
+                "You must accept the Carrot Mapping Registry Terms "
+                "(/registry/terms) to publish."
+            )
+        return value
+
+    def validate_terms_version(self, value: str) -> str:
+        if value != REGISTRY_TERMS_VERSION:
+            raise serializers.ValidationError(
+                "The Registry Terms have changed. Reload the page and review them before publishing."
+            )
+        return value
+
+
+class ScanReportRegistryPublishSerializer(RegistryTermsSerializer):
     """Set-level metadata for publishing a scan report's mappings to the registry."""
 
     title = serializers.CharField(
@@ -67,28 +98,6 @@ class ScanReportRegistryPublishSerializer(serializers.Serializer):
             "always included when their profile has one."
         ),
     )
-    accept_terms = serializers.BooleanField(
-        help_text=(
-            "Must be true: the publisher accepts the Carrot Mapping Registry "
-            "Terms (/registry/terms). Recorded on the import job."
-        ),
-    )
-    terms_version = serializers.CharField()
-
-    def validate_accept_terms(self, value: bool) -> bool:
-        if value is not True:
-            raise serializers.ValidationError(
-                "You must accept the Carrot Mapping Registry Terms "
-                "(/registry/terms) to publish."
-            )
-        return value
-
-    def validate_terms_version(self, value: str) -> str:
-        if value != REGISTRY_TERMS_VERSION:
-            raise serializers.ValidationError(
-                "The Registry Terms have changed. Reload the page and review them before publishing."
-            )
-        return value
 
 
 class MappingSetWithdrawSerializer(serializers.Serializer):
@@ -96,6 +105,75 @@ class MappingSetWithdrawSerializer(serializers.Serializer):
         max_length=2000,
         help_text="Why the set is withdrawn; shown with the set.",
     )
+
+
+UPLOAD_STATUS_CHOICES = [Status.DRAFT, Status.PUBLISHED]
+
+
+class RegistryUploadCheckSerializer(serializers.Serializer):
+    """
+    An SSSOM file to check without importing it (POST imports/validate/). The
+    file must carry its own metadata: fields here are the only request
+    options, and anything else is refused rather than ignored. The terms fields
+    of an upload are accepted and ignored, so a client can send the same form.
+    """
+
+    file = serializers.FileField(allow_empty_file=True)
+    status = serializers.ChoiceField(
+        choices=UPLOAD_STATUS_CHOICES,
+        default=Status.PUBLISHED,
+        help_text="The set's status once the import succeeds.",
+    )
+    ignored_fields = frozenset({"accept_terms", "terms_version"})
+
+    def validate(self, attrs):
+        unsupported = set(self.initial_data) - set(self.fields) - self.ignored_fields
+        if unsupported:
+            raise serializers.ValidationError(
+                {name: "This option is not supported." for name in unsupported}
+            )
+        return attrs
+
+
+class RegistryUploadSerializer(RegistryTermsSerializer, RegistryUploadCheckSerializer):
+    """
+    An SSSOM upload (POST imports/): the file, its status once imported, and
+    the uploader's acceptance of the Registry Terms. The terms are the
+    uploader's consent, not a description of the set, so they come from the
+    request; everything else comes from the file.
+    """
+
+    ignored_fields = frozenset()
+
+
+class ValidationIssueSerializer(serializers.Serializer):
+    level = serializers.ChoiceField(choices=["error", "warning"])
+    code = serializers.CharField()
+    message = serializers.CharField()
+    line = serializers.IntegerField(required=False)
+    column = serializers.CharField(required=False)
+
+
+class RegistryUploadValidationSerializer(serializers.Serializer):
+    valid = serializers.BooleanField()
+    issues = ValidationIssueSerializer(many=True)
+    set_uri = serializers.CharField()
+    set_version = serializers.CharField()
+    title = serializers.CharField()
+    license = serializers.CharField(
+        allow_null=True,
+        help_text="The registry License the file's licence matched; null when "
+        "it is missing or matched none (see the license_not_allowed issue).",
+    )
+    description = serializers.CharField(allow_blank=True)
+
+
+class RegistryUploadAcceptedSerializer(serializers.Serializer):
+    import_job_id = serializers.UUIDField()
+    status = serializers.ChoiceField(choices=ImportJobStatus.choices)
+    set_uri = serializers.CharField(allow_blank=True)
+    set_version = serializers.CharField()
+    issues = ValidationIssueSerializer(many=True)
 
 
 class RegistryImportAcceptedSerializer(serializers.Serializer):
@@ -242,6 +320,60 @@ class MappingSetSeriesSerializer(serializers.ModelSerializer):
     def get_versions(self, obj) -> list[dict]:
         # Set by the view: only the versions the caller may see.
         return MappingSetBriefSerializer(obj.visible_versions, many=True).data
+
+
+class ImportJobSerializer(serializers.ModelSerializer):
+    """A registry import's progress, for its submitter to poll."""
+
+    origin = serializers.CharField(source="origin_id")
+    set_uri = serializers.SerializerMethodField(help_text="The set being imported.")
+    set_version = serializers.SerializerMethodField()
+    mapping_set = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ImportJob
+        fields = [
+            "id",
+            "status",
+            "origin",
+            "set_uri",
+            "set_version",
+            "validation_issues",
+            "error_message",
+            "stats",
+            "mapping_set",
+            "created_at",
+            "started_at",
+            "finished_at",
+        ]
+
+    def _finished_set(self, job):
+        if job.status != ImportJobStatus.SUCCEEDED:
+            return None
+        mapping_sets = job.mapping_sets.all()
+        return mapping_sets[0] if mapping_sets else None
+
+    def get_set_uri(self, job) -> str:
+        mapping_set = self._finished_set(job)
+        if mapping_set is not None:
+            return mapping_set.series.set_uri
+        return job_set_identity(job)[0]
+
+    def get_set_version(self, job) -> str:
+        mapping_set = self._finished_set(job)
+        if mapping_set is not None:
+            return mapping_set.set_version
+        return job_set_identity(job)[1]
+
+    @extend_schema_field(MappingSetBriefSerializer(allow_null=True))
+    def get_mapping_set(self, job):
+        # Until the job succeeds, any set it has loaded is not finished.
+        if job.status != ImportJobStatus.SUCCEEDED:
+            return None
+        mapping_sets = job.mapping_sets.all()
+        if not mapping_sets:
+            return None
+        return MappingSetBriefSerializer(mapping_sets[0]).data
 
 
 class MappingSetListSerializer(serializers.ModelSerializer):
