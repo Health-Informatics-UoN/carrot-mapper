@@ -62,11 +62,10 @@ export interface RegistryPublishVersions {
 const publishUrl = (scanReportId: string) =>
   `v2/registry/scanreports/${encodeURIComponent(scanReportId)}/registry-publish/`;
 
-export async function getRegistryPublishVersions(
-  scanReportId: string,
-): Promise<
+export async function getRegistryPublishVersions(scanReportId: string): Promise<
   | { ok: true; versions: RegistryPublishVersions }
-  | { ok: false; message: string }
+  // `status` is the API's HTTP status, absent when the API wasn't reached.
+  | { ok: false; message: string; status?: number }
 > {
   try {
     const versions = await request<RegistryPublishVersions>(
@@ -77,10 +76,15 @@ export async function getRegistryPublishVersions(
     );
     return { ok: true, versions };
   } catch (error) {
+    const status = error instanceof ApiError ? error.status : undefined;
     if (error instanceof ApiError && error.message !== "An error occurred") {
-      return { ok: false, message: error.message };
+      return { ok: false, message: error.message, status };
     }
-    return { ok: false, message: "Could not load the mapping set's versions." };
+    return {
+      ok: false,
+      message: "Could not load the mapping set's versions.",
+      status,
+    };
   }
 }
 
@@ -177,10 +181,10 @@ export async function uploadSssomToRegistry(
 }
 
 // One of the caller's SSSOM import jobs, for following its progress.
-export async function getSssomImportJob(
-  importJobId: string,
-): Promise<
-  { ok: true; job: RegistryPublishJob } | { ok: false; message: string }
+export async function getSssomImportJob(importJobId: string): Promise<
+  | { ok: true; job: RegistryPublishJob }
+  // `status` is the API's HTTP status, absent when the API wasn't reached.
+  | { ok: false; message: string; status?: number }
 > {
   try {
     const job = await request<RegistryImportJob>(importUrl(importJobId), {
@@ -188,10 +192,11 @@ export async function getSssomImportJob(
     });
     return { ok: true, job: toPublishJob(job) };
   } catch (error) {
+    const status = error instanceof ApiError ? error.status : undefined;
     if (error instanceof ApiError && error.message !== "An error occurred") {
-      return { ok: false, message: error.message };
+      return { ok: false, message: error.message, status };
     }
-    return { ok: false, message: "Could not load the import job." };
+    return { ok: false, message: "Could not load the import job.", status };
   }
 }
 

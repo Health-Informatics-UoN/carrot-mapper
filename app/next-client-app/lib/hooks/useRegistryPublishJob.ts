@@ -26,12 +26,34 @@ export type RegistryPublishTarget =
   | { type: "carrot-direct-publish"; scanReportId: string }
   | { type: "sssom-upload"; setUri?: string };
 
+/**
+ * A tracked job as the API reports it now:
+ * - `job`: loaded.
+ * - `gone`: there's nothing to follow: no job, or the API refused it (signed
+ *   out, no access, not found). Waiting won't change that, so stop tracking.
+ * - `unavailable`: couldn't be loaded this time (network, server error); keep
+ *   waiting.
+ */
+type JobLookup =
+  | { kind: "job"; job: RegistryPublishJob }
+  | { kind: "gone"; refused: boolean }
+  | { kind: "unavailable" };
+
+// Statuses that won't change by polling again.
+const isRefusal = (status?: number) =>
+  status === 401 || status === 403 || status === 404;
+
+const failed = (status?: number): JobLookup =>
+  isRefusal(status) ? { kind: "gone", refused: true } : { kind: "unavailable" };
+
 // A Scan Report's latest publish job: the in-flight one, else the last.
-async function scanReportLatestJob(
-  scanReportId: string,
-): Promise<RegistryPublishJob | null> {
+async function scanReportLatestJob(scanReportId: string): Promise<JobLookup> {
   const result = await getRegistryPublishVersions(scanReportId);
-  return result.ok ? result.versions.latest_job : null;
+  if (!result.ok) return failed(result.status);
+  const latest = result.versions.latest_job;
+  return latest
+    ? { kind: "job", job: latest }
+    : { kind: "gone", refused: false };
 }
 
 /**
@@ -44,7 +66,7 @@ async function inFlightJob(
 ): Promise<RegistryPublishJob | null> {
   if (target.type === "carrot-direct-publish") {
     const latest = await scanReportLatestJob(target.scanReportId);
-    return latest && isInFlight(latest) ? latest : null;
+    return latest.kind === "job" && isInFlight(latest.job) ? latest.job : null;
   }
   const uploads = await getInFlightSssomImports();
   return (
@@ -57,12 +79,12 @@ async function inFlightJob(
 async function currentJob(
   target: RegistryPublishTarget,
   jobId: string,
-): Promise<RegistryPublishJob | null> {
+): Promise<JobLookup> {
   if (target.type === "carrot-direct-publish") {
     return scanReportLatestJob(target.scanReportId);
   }
   const result = await getSssomImportJob(jobId);
-  return result.ok ? result.job : null;
+  return result.ok ? { kind: "job", job: result.job } : failed(result.status);
 }
 
 // Rebuilds a target from the primitives effects depend on.
@@ -123,9 +145,23 @@ export function useRegistryPublishJob(target: RegistryPublishTarget) {
 
     const poll = async () => {
       if (document.hidden) return;
-      const latest = await currentJob(pollTarget, jobId).catch(() => null);
+      const lookup: JobLookup = await currentJob(pollTarget, jobId).catch(
+        () => ({ kind: "unavailable" }) as const,
+      );
+      if (!active) return;
       // Keep waiting if the job couldn't be loaded this time.
-      if (!active || !latest) return;
+      if (lookup.kind === "unavailable") return;
+      // Stop if there is no job to follow, or the API won't show it.
+      if (lookup.kind === "gone") {
+        if (lookup.refused) {
+          toast.warning("Could not follow the import's progress.", {
+            description: "Check your notifications for its outcome.",
+          });
+        }
+        setJob(null);
+        return;
+      }
+      const latest = lookup.job;
 
       if (isInFlight(latest)) {
         setJob(latest);
