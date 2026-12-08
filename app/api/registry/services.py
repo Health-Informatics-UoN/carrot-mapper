@@ -41,13 +41,13 @@ from registry.validation import (
     check_set_identity,
     in_flight_import,
     validate_upload,
+    version_key,
 )
 from registry.versions import (
     NotSemVer,
     ReleaseType,
     bump,
     latest_semver,
-    parse_semver,
 )
 
 logger = logging.getLogger(__name__)
@@ -91,13 +91,14 @@ def latest_published_set_metadata(
     report's mappings may have changed since.
     """
     versions = [
-        (parts, mapping_set)
+        (key, mapping_set)
         for mapping_set in MappingSet.objects.filter(
             series__set_uri=scan_report_set_uri(scan_report),
             status_id=Status.PUBLISHED,
         ).only("set_version", "title", "description")
-        # a non-SemVer version can't be ordered; an export mustn't fail on it
-        if (parts := parse_semver(mapping_set.set_version)) is not None
+        # SemVer or ISO date (one scheme per set_uri); an export mustn't fail
+        # on a version that's neither
+        if (key := version_key(mapping_set.set_version)) is not None
     ]
     if not versions:
         return None, {}

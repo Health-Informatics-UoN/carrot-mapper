@@ -207,8 +207,13 @@ class TestSssomExportSetMetadata(ScanReportDownloadTestCase):
         self.make_set("3.0.0", Status.DRAFT, title="Draft")
         self.assertEqual(self.export(), ("1.0.0", {"mapping_set_title": "Published"}))
 
-    def test_non_semver_versions_do_not_fail_the_export(self):
+    def test_date_versions_are_ordered(self):
+        self.make_set("2025-12-31", Status.PUBLISHED, title="Older")
         self.make_set("2026-01-01", Status.PUBLISHED, title="Dated")
+        self.assertEqual(self.export(), ("2026-01-01", {"mapping_set_title": "Dated"}))
+
+    def test_unrecognised_versions_do_not_fail_the_export(self):
+        self.make_set("v1", Status.PUBLISHED, title="Unversioned")
         self.assertEqual(self.export(), (None, {}))
 
     def test_other_file_types_send_none(self):
