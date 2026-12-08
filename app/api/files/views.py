@@ -8,7 +8,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from jobs.models import Job, JobStage, StageStatus
 from mapping.models import ScanReport
-from registry.services import scan_report_set_uri
+from registry.services import latest_published_set_metadata, scan_report_set_uri
 from rest_framework.filters import OrderingFilter
 from rest_framework.generics import GenericAPIView
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
@@ -152,6 +152,12 @@ class FileDownloadView(GenericAPIView, ListModelMixin, RetrieveModelMixin):
             elif file_type == "application/json_v1":
                 json_version = "v1"
 
+            set_metadata_version, set_metadata = (
+                latest_published_set_metadata(scan_report)
+                if file_type == "text/x-sssom+tsv"
+                else (None, {})
+            )
+
             msg = {
                 "scan_report_id": scan_report_id,
                 "scan_report_name": scan_report.dataset,
@@ -163,6 +169,10 @@ class FileDownloadView(GenericAPIView, ListModelMixin, RetrieveModelMixin):
                 # the SSSOM export's mapping_set_id, the same set_uri a registry
                 # publish of this scan report uses
                 "mapping_set_id": scan_report_set_uri(scan_report),
+                # the title and description of the set's latest published
+                # version, if any, and that version, for SSSOM exports
+                "set_metadata_version": set_metadata_version,
+                "set_metadata": set_metadata,
             }
 
             file_type_description = {
