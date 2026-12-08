@@ -81,7 +81,12 @@ class Command(BaseCommand):
                             f"Index {name} exists but is invalid, recreating..."
                         )
                     )
-                    cursor.execute(f"DROP INDEX IF EXISTS {index_regclass}")
+                    # CONCURRENTLY, so that waiting for a long-running query on the
+                    # table doesn't block every other query on it meanwhile (a plain
+                    # DROP INDEX queues for an ACCESS EXCLUSIVE lock).
+                    cursor.execute(
+                        f"DROP INDEX CONCURRENTLY IF EXISTS {index_regclass}"
+                    )
 
                 self.stdout.write(f"Creating index {name} on {table}...")
                 cursor.execute(

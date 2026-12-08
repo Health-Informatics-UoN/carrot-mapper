@@ -78,7 +78,7 @@ class TestOmopIndexCreationCommand(SimpleTestCase):
         assert "Created index" in out.getvalue()
         executed = [c.args[0] for c in cursor.execute.call_args_list]
         assert any(
-            "DROP INDEX IF EXISTS omop.idx_concept_lower_trim_name" in sql
+            "DROP INDEX CONCURRENTLY IF EXISTS omop.idx_concept_lower_trim_name" in sql
             for sql in executed
         )
         assert any("CREATE INDEX IF NOT EXISTS" in sql for sql in executed)
