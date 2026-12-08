@@ -83,14 +83,14 @@ class UploadTestBase(TestCase):
         self.addCleanup(storage.stop)
         self.addCleanup(worker.stop)
 
-    def make_set(self, publisher=None, version="1.0.0", **kwargs):
+    def make_set(self, publisher=None, version="1.0.0", title="Existing", **kwargs):
         series, _ = MappingSetSeries.objects.get_or_create(
             set_uri="https://example.org/sets/a", defaults={"publisher": publisher}
         )
         return MappingSet.objects.create(
             series=series,
             set_version=version,
-            title="Existing",
+            title=title,
             origin_id=Origin.SSSOM_UPLOAD,
             status_id=Status.PUBLISHED,
             publisher=publisher,
@@ -601,7 +601,8 @@ class TestUnfinishedImports(UploadTestBase):
         r = self.upload(sssom(version='"1.1.0"'))
         self.assertEqual(r.status_code, 409)
         self.assertIn("set_version_not_newer", self.codes(r))
-        self.assertIn("still being imported", r.data["issues"][0]["message"])
+        error = next(i for i in r.data["issues"] if i["level"] == "error")
+        self.assertIn("still being imported", error["message"])
         self.assertIn(
             "set_version_not_newer", self.codes(self.validate(sssom(version='"1.1.0"')))
         )
@@ -636,3 +637,62 @@ class TestUploadIdempotencyUnderLock(UploadTestBase):
         with patch.object(services, "_lock_set_identity", side_effect=record):
             self.upload(headers={"Idempotency-Key": "abc"})
         self.assertEqual(locks[0], f"idempotency:{self.user.pk}:abc")
+
+
+class TestSetTitle(UploadTestBase):
+    """Later versions keep the first version's title and description (#1612)."""
+
+    def setUp(self):
+        super().setUp()
+        self.make_set(
+            publisher=self.user,
+            version="1.0.0",
+            title="First title",
+            description="First description",
+        )
+
+    def conf_overrides(self):
+        return self.worker.trigger_registry_import.call_args.args[0]["overrides"]
+
+    def test_first_version_needs_a_title(self):
+        content = sssom(set_uri="https://example.org/sets/new", title=None)
+        self.assertIn("missing_metadata_slot", self.codes(self.validate(content)))
+        r = self.upload(content)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("missing_metadata_slot", self.codes(r))
+
+    def test_later_version_may_leave_out_the_title(self):
+        content = sssom(version='"1.1.0"', title=None)
+        r = self.validate(content)
+        self.assertTrue(r.data["valid"], r.data["issues"])
+        self.assertEqual(r.data["title"], "First title")
+        self.assertEqual(r.data["description"], "First description")
+        self.assertEqual(self.upload(content).status_code, 202)
+        overrides = self.conf_overrides()
+        self.assertEqual(overrides["title"], "First title")
+        self.assertEqual(overrides["description"], "First description")
+
+    def test_later_version_with_other_metadata_keeps_the_sets(self):
+        content = sssom(version='"1.1.0"', title="New title", description="New")
+        r = self.validate(content)
+        self.assertTrue(r.data["valid"], r.data["issues"])
+        self.assertEqual(r.data["title"], "First title")
+        warned = {
+            i["column"] for i in r.data["issues"] if i["code"] == "set_metadata_kept"
+        }
+        self.assertEqual(warned, {"mapping_set_title", "mapping_set_description"})
+        r = self.upload(content)
+        self.assertEqual(r.status_code, 202)
+        self.assertIn("set_metadata_kept", self.codes(r, "warning"))
+        self.assertEqual(self.conf_overrides()["title"], "First title")
+
+    def test_same_title_gives_no_warning(self):
+        content = sssom(version='"1.1.0"', title="First title")
+        r = self.validate(content)
+        self.assertNotIn("set_metadata_kept", self.codes(r, "warning"))
+
+    def test_first_version_sends_no_title_override(self):
+        self.assertEqual(
+            self.upload(sssom(set_uri="https://example.org/sets/new")).status_code, 202
+        )
+        self.assertEqual(self.conf_overrides(), {"status": Status.PUBLISHED})

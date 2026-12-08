@@ -12,8 +12,10 @@ which checks the whole file, so a file that passes here can still fail there.
 The version, license and set-identity rules and their issue codes follow the
 DAG's ``libs/registry_import/full_validate_and_load_checks.py`` and
 ``set_versions.py``, which this API cannot import, so keep the two in step.
-Requiring a mapping_set_title and a mapping_set_id is the upload API's own
-rule: the DAG falls back to the set id as the title, and to a new Carrot set id.
+Requiring a mapping_set_id, and a mapping_set_title for a set's first version,
+is the upload API's own rule (the DAG falls back to a new Carrot set id, and to
+the set id as the title). Later versions keep the first version's title and
+description, as direct publish does (apply_set_title).
 """
 
 from __future__ import annotations
@@ -72,13 +74,12 @@ VERSION_FORMAT_HINT = (
 )
 
 
-# Uploads must name their set and title it: without a mapping_set_id the DAG
-# would store the file as a new set under a new Carrot set id, which the
-# downloadable file wouldn't carry.
+# Uploads must name their set: without a mapping_set_id the DAG would store the
+# file as a new set under a new Carrot set id, which the downloadable file
+# wouldn't carry. A set's first version also needs a title (apply_set_title).
 REQUIRED_SET_SLOTS = (
     "mapping_set_id",
     "mapping_set_version",
-    "mapping_set_title",
     "license",
 )
 # Column widths in the registry tables.
@@ -103,6 +104,9 @@ class ValidationReport:
     title: str = ""
     license_id: str | None = None
     description: str = ""
+    # True when title and description are the set's (apply_set_title), and so
+    # are sent to the DAG to use in place of the file's.
+    title_from_set: bool = False
 
     @property
     def valid(self) -> bool:
@@ -325,13 +329,8 @@ def _check_set(metadata: dict[str, Any], report: ValidationReport) -> None:
             )
     report.set_uri = _slot_text(metadata, "mapping_set_id", report)
     report.set_version = _slot_text(metadata, "mapping_set_version", report)
+    # Required for a set's first version only: see apply_set_title.
     report.title = _slot_text(metadata, "mapping_set_title", report).strip()
-    if metadata.get("mapping_set_title") not in (None, "") and not report.title:
-        report.error(
-            "missing_metadata_slot",
-            "mapping_set_title is required in the file's metadata",
-            column="mapping_set_title",
-        )
     description = metadata.get("mapping_set_description")
     if description not in (None, ""):
         if isinstance(description, (dict, list)):
@@ -461,6 +460,44 @@ def in_flight_versions(set_uri: str) -> list[str]:
         if version:
             versions.append(str(version))
     return versions
+
+
+def apply_set_title(report: ValidationReport) -> None:
+    """
+    As direct publish (#1612): every version of a mapping set keeps its first
+    version's title and description, so a later version's file may leave them
+    out, and if it gives others they are replaced (with a warning). The first
+    version must have a title.
+    """
+    first = (
+        MappingSet.objects.filter(series__set_uri=report.set_uri)
+        .order_by("created_at")
+        .values("title", "description")
+        .first()
+    )
+    if first is None:
+        if not report.title:
+            report.error(
+                "missing_metadata_slot",
+                "mapping_set_title is required for the first version of a mapping set",
+                column="mapping_set_title",
+            )
+        return
+    for name, slot in (
+        ("title", "mapping_set_title"),
+        ("description", "mapping_set_description"),
+    ):
+        given, kept = getattr(report, name), first[name]
+        if given and given != kept:
+            report.warning(
+                "set_metadata_kept",
+                f"{slot} {given!r} differs from the mapping set's {kept!r}: every "
+                f"version of a set keeps its first version's {name}, so "
+                f"{kept!r} is used",
+                column=slot,
+            )
+        setattr(report, name, kept)
+    report.title_from_set = True
 
 
 def carrot_set_uuid(set_uri: str) -> uuid.UUID | None:

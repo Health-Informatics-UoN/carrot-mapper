@@ -320,8 +320,7 @@ class MappingSetSeriesSerializer(serializers.ModelSerializer):
 def job_set_identity(job: ImportJob) -> tuple[str, str]:
     """
     The (set_uri, set_version) a job imports, as far as it's known before it
-    finishes: from an upload's file, or a direct publish's overrides. An upload
-    without a mapping_set_id has no set_uri until it succeeds.
+    finishes: from an upload's file, or a direct publish's overrides.
     """
     params = job.params or {}
     overrides = params.get("overrides") or {}
@@ -334,10 +333,7 @@ class ImportJobSerializer(serializers.ModelSerializer):
     """A registry import's progress, for its submitter to poll."""
 
     origin = serializers.CharField(source="origin_id")
-    set_uri = serializers.SerializerMethodField(
-        help_text="The set being imported; empty for a file without a "
-        "mapping_set_id until the import succeeds."
-    )
+    set_uri = serializers.SerializerMethodField(help_text="The set being imported.")
     set_version = serializers.SerializerMethodField()
     mapping_set = serializers.SerializerMethodField()
 

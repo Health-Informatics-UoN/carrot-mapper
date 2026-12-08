@@ -29,6 +29,7 @@ from registry.models import (
 )
 from registry.validation import (
     ValidationReport,
+    apply_set_title,
     check_set_identity,
     in_flight_import,
     validate_upload,
@@ -405,6 +406,9 @@ def dry_run_upload(upload: UploadedFile, user: User) -> ValidationReport:
     report = validate_upload(upload)
     if report.has_content_errors:
         return report
+    apply_set_title(report)
+    if report.has_content_errors:
+        return report
     in_flight = in_flight_import(report.set_uri, report.set_version)
     if in_flight is None:
         check_set_identity(report, user)
@@ -447,8 +451,9 @@ def submit_upload(
 
     job_id = uuid.uuid4()
     file_key = f"imports/{job_id}/original.sssom.tsv"
-    # Only the status: the DAG takes everything else, the License included,
-    # from the file, which must agree with any request override.
+    # The status, and a later version's set title and description (added below,
+    # once the set is locked): the DAG takes everything else from the file, the
+    # License included.
     overrides: dict[str, Any] = {"status": requested_status}
     conf = {
         "origin": Origin.SSSOM_UPLOAD,
@@ -480,9 +485,19 @@ def submit_upload(
                 return in_flight, report, False
             _add_in_flight_conflict(report, in_flight)
             raise UploadRejected(report, status.HTTP_409_CONFLICT)
+        apply_set_title(report)
         check_set_identity(report, user)
         if not report.valid:
-            raise UploadRejected(report, status.HTTP_409_CONFLICT)
+            raise UploadRejected(
+                report,
+                status.HTTP_400_BAD_REQUEST
+                if report.has_content_errors
+                else status.HTTP_409_CONFLICT,
+            )
+        if report.title_from_set:
+            # As direct publish: the DAG uses these in place of the file's.
+            overrides["title"] = report.title
+            overrides["description"] = report.description
         job = ImportJob.objects.create(
             id=job_id,
             submitted_by=user,
