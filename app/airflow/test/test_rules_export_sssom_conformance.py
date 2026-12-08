@@ -592,6 +592,19 @@ def test_export_with_registry_set_metadata_is_fully_conformant():
     assert text.startswith("#mapping_set_id: https://carrot.ac.uk/registry/sets/demo\n")
 
 
+def test_export_with_registry_notes_conforms():
+    """The notes naming the slots a registry needs are YAML comments."""
+    text = write_sssom_tsv(
+        RULES,
+        created=CREATED,
+        set_metadata={"mapping_set_id": "https://carrot.ac.uk/registry/sets/demo"},
+        registry_notes=True,
+    )
+    assert "##   license: " in text
+    errors = check_sssom_tsv(text)
+    assert [e for e in errors if "'license' is a required property" not in e] == []
+
+
 def test_export_with_author_ids_is_fully_conformant():
     """author_id (multivalued, orcid: CURIEs) passes the strict checker."""
     rules = [{**rule, "author_orcid": "0000-0002-1825-009X"} for rule in RULES]

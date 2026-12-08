@@ -861,6 +861,31 @@ def test_predicate_modifier_and_cardinality_enums():
     assert codes(plan, "error") == ["schema_violation", "schema_violation"]
 
 
+@pytest.mark.parametrize(
+    "saved, cardinality",
+    [
+        ("01:01", "1:1"),
+        ("1:01", "1:1"),
+        ("1:01:00", "1:1"),
+        ("01:00", "1:0"),
+        ("00:01", "0:1"),
+        ("1:1", "1:1"),
+    ],
+)
+def test_cardinality_saved_as_a_time_by_excel(saved, cardinality):
+    columns = COLUMNS.replace("\n", "\tmapping_cardinality\n")
+    plan = plan_for(HEADER + columns + ROW.replace("\n", f"\t{saved}\n"))
+    assert plan.ok
+    assert row(plan)["mapping_cardinality"] == cardinality
+
+
+@pytest.mark.parametrize("value", ["02:01", "01:02", "1:1:1", "11:11"])
+def test_other_time_like_cardinalities_are_still_errors(value):
+    columns = COLUMNS.replace("\n", "\tmapping_cardinality\n")
+    plan = plan_for(HEADER + columns + ROW.replace("\n", f"\t{value}\n"))
+    assert codes(plan, "error") == ["schema_violation"]
+
+
 def test_row_with_wrong_number_of_values():
     plan = plan_for(HEADER + COLUMNS + ROW.replace("\t0.9", ""))
     assert codes(plan, "error") == ["row_length"]
