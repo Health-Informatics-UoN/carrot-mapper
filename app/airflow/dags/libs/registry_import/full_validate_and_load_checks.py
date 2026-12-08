@@ -109,6 +109,9 @@ REGISTRY_PREFIXES = {
 
 NCNAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]*$")
 CURIE = re.compile(r"^(?P<prefix>[A-Za-z_][A-Za-z0-9_.\-]*):(?P<local>.*)$")
+# Excel reads a mapping_cardinality of 1:1, 1:0 or 0:1 as a time and saves it
+# back as e.g. 01:01 or 1:01:00.
+EXCEL_TIME_CARDINALITY = re.compile(r"^0?([01]):0?([01])(?::00)?$")
 
 # Columns every registry mapping needs. SSSOM itself also allows literal
 # mappings (no subject_id/object_id), which the registry can't store: a Mapping
@@ -1278,6 +1281,10 @@ def _check_row(
                     column,
                 )
                 continue
+        elif column == "mapping_cardinality" and (
+            m := EXCEL_TIME_CARDINALITY.match(value)
+        ):
+            typed[column] = f"{m[1]}:{m[2]}"
         else:
             typed[column] = value
 

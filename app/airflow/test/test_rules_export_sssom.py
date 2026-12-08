@@ -439,6 +439,7 @@ def test_registry_notes_name_the_slots_a_registry_needs():
     for slot in ("mapping_set_version", "license", "mapping_set_title"):
         assert f"##   {slot}: " in notes
     assert "mapping_set_id" not in notes
+    assert "## Edit this file in a plain text editor" in notes
     # the notes come last in the metadata block, and are YAML comments
     lines = tsv.splitlines()
     first_column_line = next(i for i, l in enumerate(lines) if not l.startswith("#"))
@@ -456,7 +457,7 @@ def test_no_registry_notes_when_every_slot_is_there_or_not_asked_for():
     )
     assert note_lines(write_sssom_tsv(FEMALE, CREATED)) == []
     assert registry_notes_lines(FULL_SET) == []
-    assert len(registry_notes_lines({})) == 1 + len(REGISTRY_REQUIRED_SLOTS)
+    assert len(registry_notes_lines({})) == 2 + len(REGISTRY_REQUIRED_SLOTS)
 
 
 def test_file_with_registry_notes_parses_as_the_registry_reads_it():
