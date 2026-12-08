@@ -124,3 +124,5 @@ export const SSSOM_UPLOAD_FILE_FIELD = "file";
 // API's REGISTRY_UPLOAD_MAX_BYTES), leaving room for the rest of the form.
 export const SSSOM_UPLOAD_MAX_BYTES = MAX_FILE_SIZE_BYTES - 1024 * 1024;
 export const IN_FLIGHT_STATUS_POLL_INTERVAL_MS = 5_000;
+export const IMPORTS_URL = "v2/registry/imports/";
+export const IMPORT_VALIDATE_URL = `${IMPORTS_URL}validate/`;

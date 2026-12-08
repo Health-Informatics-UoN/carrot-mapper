@@ -203,3 +203,14 @@ export type RegistryListParams = Record<
   string,
   string | number | boolean | undefined
 >;
+
+export type UploadFailure = {
+  ok: false;
+  message: string;
+  // The file's issues, when the API rejected the file or its set version.
+  check?: SssomUploadCheck;
+};
+
+export type LifecycleResult =
+  | { ok: true; mappingSet: MappingSetDetail }
+  | { ok: false; message: string };

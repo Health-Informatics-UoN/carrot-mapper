@@ -2,12 +2,21 @@
 
 import request from "@/lib/api/request";
 import { ApiError } from "@/lib/api/error";
-import { SSSOM_UPLOAD_FILE_FIELD } from "@/constants/mapping-registry";
+import { IMPORT_VALIDATE_URL, IMPORTS_URL } from "@/constants/mapping-registry";
+import {
+  hasFile,
+  uploadFailure,
+  toPublishJob,
+  importUrl,
+  changeVersionStatus,
+  versionUrl,
+} from "@/lib/registry/helper";
 import type {
   ImportJobStatus,
-  MappingSetDetail,
+  LifecycleResult,
   RegistryImportJob,
   SssomUploadCheck,
+  UploadFailure,
 } from "@/types/mapping-registry";
 /* ---- Interfaces ---- */
 
@@ -101,89 +110,6 @@ export async function publishCarrotMappingsToRegistry(
 
 /* ---- SSSOM file uploads ---- */
 
-// The set's title, version, licence and description come from the file
-// itself: the request carries only the file, the status the new version
-// gets, and the uploader's acceptance of the Registry Terms.
-const IMPORTS_URL = "v2/registry/imports/";
-const IMPORT_VALIDATE_URL = "v2/registry/imports/validate/";
-const importUrl = (importJobId: string) =>
-  `${IMPORTS_URL}${encodeURIComponent(importJobId)}/`;
-
-type UploadFailure = {
-  ok: false;
-  message: string;
-  // The file's issues, when the API rejected the file or its set version.
-  check?: SssomUploadCheck;
-};
-
-const isUploadCheck = (data: unknown): data is SssomUploadCheck =>
-  !!data &&
-  typeof data === "object" &&
-  Array.isArray((data as SssomUploadCheck).issues);
-
-// Field errors from the serializer, e.g. {"accept_terms": ["..."]}.
-const fieldErrorMessage = (data: unknown): string | null => {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const messages = Object.values(data as Record<string, unknown>).flatMap(
-    (value) =>
-      Array.isArray(value)
-        ? value.filter((item) => typeof item === "string")
-        : typeof value === "string"
-          ? [value]
-          : [],
-  );
-  return messages.length ? messages.join(" ") : null;
-};
-
-function uploadFailure(error: unknown, fallback: string): UploadFailure {
-  if (error instanceof ApiError) {
-    if (isUploadCheck(error.data)) {
-      return {
-        ok: false,
-        message:
-          error.status === 409
-            ? "This version can't be added to its mapping set."
-            : "The SSSOM file has problems to fix before it can be uploaded.",
-        check: error.data,
-      };
-    }
-    if (error.status === 401) {
-      return { ok: false, message: "Sign in again to upload to the Registry." };
-    }
-    if (error.status === 413) {
-      return { ok: false, message: "The SSSOM file is too large." };
-    }
-    if (error.status === 503) {
-      return {
-        ok: false,
-        message: "The import couldn't be started. Please try again later.",
-      };
-    }
-    const fields = fieldErrorMessage(error.data);
-    if (fields) return { ok: false, message: fields };
-    if (error.message !== "An error occurred") {
-      return { ok: false, message: error.message };
-    }
-  }
-  return { ok: false, message: fallback };
-}
-
-const hasFile = (formData: FormData) => {
-  const file = formData.get(SSSOM_UPLOAD_FILE_FIELD);
-  return file instanceof File && file.size > 0;
-};
-
-// An import job in the shape publish tracking uses.
-const toPublishJob = (job: RegistryImportJob): RegistryPublishJob => ({
-  import_job_id: job.id,
-  status: job.status,
-  set_version: job.set_version,
-  set_uri: job.set_uri,
-  series: job.mapping_set?.series ?? null,
-  mapping_set: job.mapping_set?.id ?? null,
-  error_message: job.error_message,
-});
-
 /**
  * Checks an SSSOM file without importing it: its issues and what its
  * metadata says. Takes FormData with the file (in SSSOM_UPLOAD_FILE_FIELD)
@@ -202,17 +128,23 @@ export async function validateSssomUpload(
     });
     return { ok: true, check };
   } catch (error) {
-    return uploadFailure(error, "Could not check the SSSOM file.");
+    return uploadFailure(error as ApiError, "Could not check the SSSOM file.");
   }
 }
 
 /**
- * Uploads an SSSOM file to the Registry. Its mapping_set_id decides whether
- * it is a new mapping set or a new version of one the uploader owns.
+ * Uploads an SSSOM file to the Registry as either a new mapping set
+ * or a new version of an existing set owned by the uploader, based
+ * on the file's `mapping_set_id`.
  *
- * Takes FormData with the file (in SSSOM_UPLOAD_FILE_FIELD), `status`,
- * `accept_terms` and `terms_version`; the API checks the file's metadata,
- * stores it and queues its import.
+ * Mapping set metadata (title, version, licence and description)
+ * is extracted directly from the file.
+ *
+ * Accepts FormData containing the file (SSSOM_UPLOAD_FILE_FIELD),
+ * `status`, `accept_terms` and `terms_version`.
+ *
+ * The API validates the file's metadata, stores the file and queues
+ * it for import.
  */
 export async function uploadSssomToRegistry(
   formData: FormData,
@@ -238,7 +170,7 @@ export async function uploadSssomToRegistry(
     };
   } catch (error) {
     return uploadFailure(
-      error,
+      error as ApiError,
       "Could not upload the SSSOM file. Please try again.",
     );
   }
@@ -282,47 +214,6 @@ export async function getInFlightSssomImports(): Promise<RegistryPublishJob[]> {
 }
 
 /* ---- Mapping set version lifecycle ---- */
-
-type LifecycleResult =
-  | { ok: true; mappingSet: MappingSetDetail }
-  | { ok: false; message: string };
-
-const versionUrl = (seriesId: string, versionId: string, action: string) =>
-  `v2/registry/mapping-sets/${encodeURIComponent(seriesId)}/versions/${encodeURIComponent(versionId)}/${action}/`;
-
-async function changeVersionStatus(
-  url: string,
-  body: object | undefined,
-  fallback: string,
-): Promise<LifecycleResult> {
-  try {
-    const mappingSet = await request<MappingSetDetail>(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return { ok: true, mappingSet };
-  } catch (error) {
-    if (error instanceof ApiError) {
-      if (error.status === 401 || error.status === 403) {
-        return {
-          ok: false,
-          message: "You don't have permission to change this mapping set.",
-        };
-      }
-      if (error.status === 404) {
-        return {
-          ok: false,
-          message: "This mapping set version was not found.",
-        };
-      }
-      if (error.message !== "An error occurred") {
-        return { ok: false, message: error.message };
-      }
-    }
-    return { ok: false, message: fallback };
-  }
-}
 
 // DRAFT -> PUBLISHED. For the version's publisher, the set's owner and admins.
 export async function publishMappingSetVersion(
