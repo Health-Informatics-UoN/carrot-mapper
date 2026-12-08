@@ -8,9 +8,9 @@ import {
   uploadFailure,
   toPublishJob,
   importUrl,
-  changeVersionStatus,
   versionUrl,
 } from "@/lib/registry/helper";
+import { changeVersionStatus } from "@/lib/registry/helper.server";
 import type {
   ImportJobStatus,
   LifecycleResult,

@@ -10,7 +10,7 @@ import { describingVersion, orderVersions } from "@/lib/registry/format";
 import {
   canSeeSourceScanReport,
   canUploadVersion,
-} from "@/lib/registry/helper";
+} from "@/lib/registry/helper.server";
 
 // Shared by generateMetadata and the page within one request.
 const loadSeries = cache(async (setId: string) => {
