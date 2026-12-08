@@ -399,6 +399,57 @@ SET_METADATA_SLOTS = (
 )
 
 
+# The set slots a mappings registry (CMR) needs before it accepts a file: the API's
+# registry/validation.py REQUIRED_SET_SLOTS and registry_import's
+# full_validate_and_load_checks.REQUIRED_SET_SLOTS (keep in sync; not imported,
+# as registry_import imports this module), plus the title, which CMR requires
+# for a set's first version. slot -> what to add, for registry_notes.
+REGISTRY_REQUIRED_SLOTS = {
+    "mapping_set_id": "a URI identifying the set, the same for every version",
+    "mapping_set_version": 'a SemVer version, e.g. "1.0.0"',
+    "license": (
+        "an open license the registry accepts, e.g. "
+        "https://creativecommons.org/publicdomain/zero/1.0/"
+    ),
+    "mapping_set_title": "a title (required for a set's first version)",
+}
+
+
+def registry_notes_lines(
+    metadata: Mapping[str, Any],
+    copied_slots: Iterable[str] = (),
+    copied_from_version: str | None = None,
+) -> list[str]:
+    """
+    YAML comment lines (without the leading '#'): which of ``copied_slots`` (in
+    ``metadata``) were copied from the set's latest version in the registry,
+    ``copied_from_version``, and the slots a registry needs that ``metadata``
+    lacks. Empty when there's nothing to say.
+    """
+    lines = []
+    copied = [s for s in copied_slots if metadata.get(s) not in (None, "")]
+    if copied:
+        version = (
+            f"version {copied_from_version}, the latest published version"
+            if copied_from_version
+            else "the latest published version"
+        )
+        lines.append(
+            f"# {' and '.join(copied)} copied from {version} of this set in the "
+            "mappings registry (CMR): check "
+            f"{'they still describe' if len(copied) > 1 else 'it still describes'}"
+            " these mappings."
+        )
+    missing = [s for s in REGISTRY_REQUIRED_SLOTS if metadata.get(s) in (None, "")]
+    if missing:
+        lines += [
+            "# To publish this file to a mappings registry (e.g. CMR), add to "
+            "this block:",
+            *(f"#   {slot}: {REGISTRY_REQUIRED_SLOTS[slot]}" for slot in missing),
+        ]
+    return lines
+
+
 def write_sssom_tsv(
     rules: Iterable[Mapping[str, Any]],
     created: datetime | None = None,
@@ -407,6 +458,9 @@ def write_sssom_tsv(
     creator_orcid: str | None = None,
     set_metadata: Mapping[str, str] | None = None,
     include_author_ids: bool = False,
+    registry_notes: bool = False,
+    copied_slots: Iterable[str] = (),
+    copied_from_version: str | None = None,
 ) -> str:
     """
     Render rules (dict-like rows from the temp rules table) as an SSSOM TSV string.
@@ -420,12 +474,21 @@ def write_sssom_tsv(
 
     ``set_metadata`` adds the mapping set's identity, keyed by the slots in
     SET_METADATA_SLOTS (empty values are left out). A plain rules export gives
-    only the mapping_set_id (so lacks a license); publishing to the registry
-    passes them all, which makes the file fully SSSOM-conformant.
+    the mapping_set_id, plus the title and description of the set's latest
+    version in the registry when it has one (never its version, as the
+    mappings may have changed since, nor its license, which the publisher
+    chooses each time); publishing to the registry passes them all, which
+    makes the file fully SSSOM-conformant.
 
     ``include_author_ids`` writes each mapping's author_id (see
     build_mapping_rows); rules then need ``author_orcid``. Off by default: an
     author's ORCID iD is only published when they've agreed to it.
+
+    ``registry_notes`` ends the metadata block with YAML comments naming the
+    set slots a registry needs that the file lacks, and which slots
+    (``copied_slots``) came from version ``copied_from_version`` in the
+    registry (see registry_notes_lines), so a file exported without
+    publishing says how to make it publishable.
     """
     created = created or datetime.now()
     rows = build_mapping_rows(rules, include_author_ids)
@@ -449,6 +512,9 @@ def write_sssom_tsv(
     )
     for line in header.splitlines():
         out.write(f"#{line}\n")
+    if registry_notes:
+        for line in registry_notes_lines(metadata, copied_slots, copied_from_version):
+            out.write(f"#{line}\n")
 
     # "There SHOULD be no empty columns": skip optional slots nobody has a value for.
     columns = [
