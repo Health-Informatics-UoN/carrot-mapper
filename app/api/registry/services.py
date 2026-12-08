@@ -1,8 +1,12 @@
+import io
 import logging
+import uuid
 from typing import Any
 
 from activity_log.models import ScopeType, Verb
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import F, QuerySet
 from django.utils import timezone
@@ -10,8 +14,17 @@ from mapping.models import MappingRule, ScanReport
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 from services.activity_log import record as record_activity
+from services.storage_service import StorageService
 from services.worker_service import get_worker_service
 
+from registry.import_helpers import (
+    IMPORT_NOT_STARTED,
+    add_in_flight_conflict,
+    earlier_upload_with_key,
+    fail_unstarted_job,
+    is_same_upload,
+    lock_set_identity,
+)
 from registry.models import (
     CARROT_MAPPING_SET_NAMESPACE,
     REGISTRY_TERMS_VERSION,
@@ -22,7 +35,20 @@ from registry.models import (
     Origin,
     Status,
 )
-from registry.versions import NotSemVer, ReleaseType, bump, latest_semver
+from registry.validation import (
+    ValidationReport,
+    apply_set_title,
+    check_set_identity,
+    in_flight_import,
+    validate_upload,
+    version_key,
+)
+from registry.versions import (
+    NotSemVer,
+    ReleaseType,
+    bump,
+    latest_semver,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +62,52 @@ class PublishConflict(APIException):
 
 class WorkerUnavailable(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    default_detail = "The registry import could not be started, please try again later."
+    default_detail = IMPORT_NOT_STARTED
     default_code = "worker_unavailable"
+
+
+class UploadRejected(Exception):
+    """An uploaded file was refused; ``report`` says why."""
+
+    def __init__(self, report: ValidationReport, status_code: int):
+        super().__init__("SSSOM upload rejected")
+        self.report = report
+        self.status_code = status_code
 
 
 def scan_report_set_uri(scan_report: ScanReport) -> str:
     return f"{CARROT_MAPPING_SET_NAMESPACE}{scan_report.uuid}"
+
+
+def latest_published_set_metadata(
+    scan_report: ScanReport,
+) -> tuple[str | None, dict[str, str]]:
+    """
+    The highest PUBLISHED version of the scan report's mapping set and its
+    SSSOM title and description (empty values left out), for its plain SSSOM
+    exports (the rules_export DAG's build_rules_sssom); (None, {}) if it has
+    none. Not the license, which the publisher chooses each time they publish,
+    and the version only to say where the metadata came from: the scan
+    report's mappings may have changed since.
+    """
+    versions = [
+        (key, mapping_set)
+        for mapping_set in MappingSet.objects.filter(
+            series__set_uri=scan_report_set_uri(scan_report),
+            status_id=Status.PUBLISHED,
+        ).only("set_version", "title", "description")
+        # SemVer or ISO date (one scheme per set_uri); an export mustn't fail
+        # on a version that's neither
+        if (key := version_key(mapping_set.set_version)) is not None
+    ]
+    if not versions:
+        return None, {}
+    latest = max(versions, key=lambda v: v[0])[1]
+    metadata = {
+        "mapping_set_title": latest.title,
+        "mapping_set_description": latest.description,
+    }
+    return latest.set_version, {slot: v for slot, v in metadata.items() if v}
 
 
 def scan_report_has_publishable_mappings(scan_report: ScanReport) -> bool:
@@ -237,21 +303,7 @@ def submit_direct_publish(
         )
 
     # Triggered after commit so the DAG can always see the job row.
-    try:
-        dag_run_id = worker_service.trigger_registry_import(
-            {"import_job_id": str(job.id), **params}
-        )
-    except Exception as e:
-        logger.exception("Failed to trigger registry import for job %s", job.id)
-        job.status = ImportJobStatus.FAILED
-        job.error_message = f"Failed to trigger the registry import: {e}"
-        job.finished_at = timezone.now()
-        job.save(update_fields=["status", "error_message", "finished_at"])
-        raise WorkerUnavailable() from e
-
-    # update_fields so a DAG that has already set the job RUNNING isn't overwritten.
-    job.dag_run_id = dag_run_id or ""
-    job.save(update_fields=["dag_run_id"])
+    _trigger_import(job, {"import_job_id": str(job.id), **params})
 
     record_activity(
         scope_type=ScopeType.SCAN_REPORT,
@@ -327,3 +379,149 @@ def withdraw_mapping_set(mapping_set_id, user: User, reason: str) -> None:
             ]
         )
     logger.info("User %s withdrew mapping set %s", user.pk, mapping_set_id)
+
+
+def _trigger_import(job: ImportJob, conf: dict[str, Any]) -> None:
+    """Start the DAG, or mark the job FAILED and raise WorkerUnavailable (503)."""
+    try:
+        dag_run_id = worker_service.trigger_registry_import(conf)
+    except Exception as e:
+        logger.exception("Failed to trigger registry import for job %s", job.id)
+        fail_unstarted_job(job)
+        raise WorkerUnavailable() from e
+
+    # update_fields so a DAG that has already set the job RUNNING isn't overwritten.
+    job.dag_run_id = dag_run_id or ""
+    job.save(update_fields=["dag_run_id"])
+
+
+def dry_run_upload(upload: UploadedFile, user: User) -> ValidationReport:
+    """Every check POST imports/ makes, without storing or starting anything."""
+    report = validate_upload(upload)
+    if report.has_content_errors:
+        return report
+    apply_set_title(report)
+    if report.has_content_errors:
+        return report
+    in_flight = in_flight_import(report.set_uri, report.set_version)
+    if in_flight is None:
+        check_set_identity(report, user)
+    elif (
+        in_flight.submitted_by_id == user.pk
+        and in_flight.params.get("sha256") == report.sha256
+    ):
+        report.warning(
+            "import_in_progress",
+            f"This file is already being imported (job {in_flight.id})",
+        )
+    else:
+        add_in_flight_conflict(report, in_flight)
+    return report
+
+
+def submit_upload(
+    upload: UploadedFile,
+    user: User,
+    requested_status: str,
+    terms_version: str,
+    idempotency_key: str = "",
+) -> tuple[ImportJob, ValidationReport, bool]:
+    """
+    Quick-validate an SSSOM file, store it and queue its import.
+
+    Returns ``(job, report, created)``; ``created`` is False when this is a
+    repeat of an import already under way, whose job is returned instead.
+
+    ``terms_version`` is the Registry Terms version the uploader accepted
+    (checked by RegistryUploadSerializer); it is recorded on the job.
+
+    Raises UploadRejected (400 for a bad file, 409 when the set version can't
+    be taken) and WorkerUnavailable (503) if the file can't be stored or the DAG
+    can't be triggered (the job is then marked FAILED).
+    """
+    report = validate_upload(upload)
+    if not report.valid and not (idempotency_key and report.sha256):
+        raise UploadRejected(report, status.HTTP_400_BAD_REQUEST)
+
+    job_id = uuid.uuid4()
+    file_key = f"imports/{job_id}/original.sssom.tsv"
+    # The status, and a later version's set title and description (added below,
+    # once the set is locked): the DAG takes everything else from the file, the
+    # License included.
+    overrides: dict[str, Any] = {"status": requested_status}
+    conf = {
+        "origin": Origin.SSSOM_UPLOAD,
+        "user_id": user.pk,
+        "file_key": file_key,
+        "overrides": overrides,
+    }
+
+    with transaction.atomic():
+        if idempotency_key and report.sha256:
+            # Under a lock, so two requests with one key can't both pass.
+            lock_set_identity(f"idempotency:{user.pk}:{idempotency_key}")
+            earlier = earlier_upload_with_key(user, idempotency_key)
+            if earlier is not None:
+                if earlier.params.get("sha256") == report.sha256:
+                    return earlier, report, False
+                report.error(
+                    "idempotency_key_reused",
+                    "This Idempotency-Key was already used for a different file",
+                )
+                raise UploadRejected(report, status.HTTP_409_CONFLICT)
+        if not report.valid:
+            raise UploadRejected(report, status.HTTP_400_BAD_REQUEST)
+
+        lock_set_identity(report.set_uri)
+        in_flight = in_flight_import(report.set_uri, report.set_version)
+        if in_flight is not None:
+            if is_same_upload(in_flight, report, user, requested_status):
+                return in_flight, report, False
+            add_in_flight_conflict(report, in_flight)
+            raise UploadRejected(report, status.HTTP_409_CONFLICT)
+        apply_set_title(report)
+        check_set_identity(report, user)
+        if not report.valid:
+            raise UploadRejected(
+                report,
+                status.HTTP_400_BAD_REQUEST
+                if report.has_content_errors
+                else status.HTTP_409_CONFLICT,
+            )
+        if report.title_from_set:
+            # As direct publish: the DAG uses these in place of the file's.
+            overrides["title"] = report.title
+            overrides["description"] = report.description
+        job = ImportJob.objects.create(
+            id=job_id,
+            submitted_by=user,
+            origin_id=Origin.SSSOM_UPLOAD,
+            file_key=file_key,
+            params={
+                **conf,
+                "sha256": report.sha256,
+                "set_uri": report.set_uri,
+                "set_version": report.set_version,
+                "idempotency_key": idempotency_key,
+            },
+            terms_version=terms_version,
+            terms_accepted_at=timezone.now(),
+        )
+
+    # After commit: no transaction is held open across the network.
+    try:
+        StorageService().upload_file(
+            file_key,
+            settings.REGISTRY_SSSOM_CONTAINER,
+            io.BytesIO(report.data),
+            "text/tab-separated-values",
+            use_read_method=True,
+        )
+    except Exception as e:
+        logger.exception("Failed to store the SSSOM file of import job %s", job.id)
+        fail_unstarted_job(job)
+        raise WorkerUnavailable() from e
+
+    _trigger_import(job, {"import_job_id": str(job.id), **conf})
+    logger.info("User %s submitted SSSOM import job %s", user.pk, job.id)
+    return job, report, True

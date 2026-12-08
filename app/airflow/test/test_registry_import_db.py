@@ -365,6 +365,67 @@ def test_seeded_licenses_match_common_iris(conn, iri, license_id):
     assert file_license_id(conn, parsed) == license_id
 
 
+RETIRED_IRI = "https://example.org/licenses/retired-test/1.0"
+
+
+@pytest.fixture(params=[(False, True), (True, True), (False, False)])
+def retired_license(request, conn):
+    """
+    A License new imports may not use: retired by 0010 (kept, not open, and
+    deprecated, because an existing set uses it), deprecated by SPDX, or not
+    open.
+    """
+    is_open, is_deprecated = request.param
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO registry_license
+                (id, license_iri, spdx_id, label, is_open, is_deprecated, see_also)
+            VALUES ('RETIRED-TEST-1.0', %s, 'RETIRED-TEST-1.0', 'Retired', %s, %s,
+                '[]')
+            """,
+            (RETIRED_IRI, is_open, is_deprecated),
+        )
+    conn.commit()
+    yield
+    conn.rollback()
+    with conn.cursor() as cursor:
+        cursor.execute("DELETE FROM registry_license WHERE id = 'RETIRED-TEST-1.0'")
+    conn.commit()
+
+
+def test_a_retired_license_does_not_match(conn, retired_license):
+    parsed = SimpleNamespace(metadata={"license": RETIRED_IRI})
+    assert file_license_id(conn, parsed) is None
+
+
+def test_dag_rejects_an_upload_with_a_retired_license(
+    conn, cleanup, user, storage, retired_license
+):
+    subject, obj = unique_prefixes(cleanup)
+    job = make_job(conn, cleanup, user)
+    key = helpers.file_key_for(job)
+    retired = sssom(subject, obj).replace(CC_BY, RETIRED_IRI)
+    storage.blobs[("registry-sssom", key)] = retired.encode()
+
+    with pytest.raises(AirflowFailException, match="failed validation"):
+        run_dag(
+            {
+                "import_job_id": job,
+                "origin": "SSSOM_UPLOAD",
+                "user_id": user,
+                "file_key": key,
+                "overrides": {"status": "PUBLISHED"},
+            }
+        )
+
+    row = job_row(conn, job)
+    assert row["status"] == "FAILED"
+    assert {i["code"] for i in row["issues"] if i["level"] == "error"} == {
+        "license_not_allowed"
+    }
+
+
 # ---------------------------------------------------------------------------
 # load_plan
 # ---------------------------------------------------------------------------
@@ -1051,6 +1112,105 @@ def test_dag_records_validation_failure_once(conn, cleanup, user, storage):
         conn, "SELECT count(*) FROM registry_mappingset WHERE import_job_id = %s", job
     ) == [(0,)]
     assert [n[0] for n in notifications(conn, user)] == ["registry.import_failed"]
+
+
+def test_failed_finalize_removes_the_set_and_allows_a_resubmit(
+    conn, cleanup, user, storage, monkeypatch
+):
+    subject, obj = unique_prefixes(cleanup)
+    first, second = make_job(conn, cleanup, user), make_job(conn, cleanup, user)
+
+    set_uri = f"https://example.org/sets/{subject.lower()}"
+
+    def conf(job):
+        key = helpers.file_key_for(job)
+        storage.blobs[("registry-sssom", key)] = sssom(subject, obj).encode()
+        return {
+            "import_job_id": job,
+            "origin": "SSSOM_UPLOAD",
+            "user_id": user,
+            "file_key": key,
+            "overrides": {"license": "CC-BY-4.0"},
+        }
+
+    with monkeypatch.context() as patch:
+        patch.setattr(queries, "publish_mapping_set_query", "SELECT 1 / 0")
+        with pytest.raises(Exception, match="division by zero"):
+            run_dag(conf(first))
+
+    row = job_row(conn, first)
+    assert row["status"] == "FAILED"
+    assert row["stats"] == {}
+    # the internal error stays in the task log
+    assert row["error"] == on_failure.INTERNAL_ERROR_MESSAGE
+    assert fetch(
+        conn, "SELECT count(*) FROM registry_mappingset WHERE import_job_id = %s", first
+    ) == [(0,)]
+    # the series it created would otherwise own the set_uri with no versions
+    assert fetch(
+        conn,
+        "SELECT count(*) FROM registry_mappingsetseries WHERE set_uri = %s",
+        set_uri,
+    ) == [(0,)]
+
+    run_dag(conf(second))
+    assert job_row(conn, second)["status"] == "SUCCEEDED"
+
+
+def test_failed_finalize_keeps_a_series_with_other_versions(
+    conn, cleanup, user, storage, monkeypatch
+):
+    subject, obj = unique_prefixes(cleanup)
+    set_uri = f"https://example.org/sets/{subject.lower()}"
+    first, second = make_job(conn, cleanup, user), make_job(conn, cleanup, user)
+
+    def conf(job, version):
+        key = helpers.file_key_for(job)
+        storage.blobs[("registry-sssom", key)] = sssom(subject, obj, version).encode()
+        return {
+            "import_job_id": job,
+            "origin": "SSSOM_UPLOAD",
+            "user_id": user,
+            "file_key": key,
+            "overrides": {"license": "CC-BY-4.0"},
+        }
+
+    run_dag(conf(first, "1.0.0"))
+    with monkeypatch.context() as patch:
+        patch.setattr(queries, "publish_mapping_set_query", "SELECT 1 / 0")
+        with pytest.raises(Exception, match="division by zero"):
+            run_dag(conf(second, "1.1.0"))
+
+    assert fetch(
+        conn,
+        "SELECT ms.set_version FROM registry_mappingset ms "
+        "JOIN registry_mappingsetseries s ON s.id = ms.series_id WHERE s.set_uri = %s",
+        set_uri,
+    ) == [("1.0.0",)]
+
+
+def test_failure_after_success_keeps_the_set(conn, cleanup, user, storage):
+    subject, obj = unique_prefixes(cleanup)
+    job = make_job(conn, cleanup, user)
+    key = helpers.file_key_for(job)
+    storage.blobs[("registry-sssom", key)] = sssom(subject, obj).encode()
+    conf = {
+        "import_job_id": job,
+        "origin": "SSSOM_UPLOAD",
+        "user_id": user,
+        "file_key": key,
+        "overrides": {"license": "CC-BY-4.0"},
+    }
+    run_dag(conf)
+
+    on_failure.update_import_job_on_failure(
+        {"dag_run": SimpleNamespace(conf=conf), "reason": "task_failure"}
+    )
+
+    assert job_row(conn, job)["status"] == "SUCCEEDED"
+    assert fetch(
+        conn, "SELECT count(*) FROM registry_mappingset WHERE import_job_id = %s", job
+    ) == [(1,)]
 
 
 def test_dag_refuses_a_job_that_already_succeeded(conn, cleanup, user, storage):

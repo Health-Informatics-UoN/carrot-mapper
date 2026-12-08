@@ -111,6 +111,8 @@ def build_and_upload_rules_file(**kwargs) -> None:
                     # optional: sent by the API, not required by param validation
                     kwargs["dag_run"].conf.get("mapper_version"),
                     kwargs["dag_run"].conf.get("mapping_set_id"),
+                    kwargs["dag_run"].conf.get("set_metadata"),
+                    kwargs["dag_run"].conf.get("set_metadata_version"),
                 ),
                 "mapping_sssom",
                 "sssom.tsv",

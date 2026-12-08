@@ -6,6 +6,7 @@ from typing import Any
 
 from libs.db import pg_hook
 from libs.enums import JobStageType, StageStatusType
+from libs.rules_export.field_vocabularies import add_source_vocabularies
 from libs.rules_export.formats import rules_to_csv, rules_to_json_v1, rules_to_json_v2
 from libs.rules_export.sssom import write_sssom_tsv
 from libs.utils import update_job_status
@@ -193,11 +194,21 @@ def get_creator(user_id: int) -> tuple[str | None, str | None]:
     return (result[0], result[1]) if result else (None, None)
 
 
+# The set slots the API may prefill (from the set's latest published version in
+# the registry) in a plain export. Never mapping_set_version, as the scan
+# report's mappings may have changed since that version, so the file isn't it;
+# nor license, which the publisher chooses each time they publish. The file's
+# notes say these must be added.
+PREFILL_SET_SLOTS = ("mapping_set_title", "mapping_set_description")
+
+
 def build_rules_sssom(
     scan_report_id: int,
     user_id: int,
     mapper_version: str | None = None,
     mapping_set_id: str | None = None,
+    set_metadata: dict[str, str] | None = None,
+    set_metadata_version: str | None = None,
 ) -> BytesIO:
     """
     Builds the rules as an SSSOM TSV file (see libs/rules_export/sssom.py).
@@ -208,13 +219,33 @@ def build_rules_sssom(
         - mapper_version: str, the exporting Carrot-Mapper version, if known
         - mapping_set_id: str, the scan report's set_uri, sent by the API
           (registry.services.scan_report_set_uri); left out if not given
+        - set_metadata: dict, the title and description of the set's latest
+          published version, sent by the API
+          (registry.services.latest_published_set_metadata); other slots are
+          ignored
+        - set_metadata_version: str, the version set_metadata is from, for
+          the file's notes
+
+    A vocabulary ("V") mapping's subject is its code in its field's vocabulary,
+    as when publishing (fails if the data dictionary gives a V mapping's field
+    no vocabulary). The metadata block ends with comments saying which slots
+    were copied from which version in the registry, and naming the slots a
+    registry needs that the file lacks (always the license and the version).
 
     Returns:
         - BytesIO, the rules in SSSOM TSV format
     """
     try:
         rules = fetch_sssom_rules(scan_report_id)
+        # As registry_import's prepare_source: e.g. ICD10:Z99.1, from the scan
+        # report's data dictionary
+        add_source_vocabularies(scan_report_id, rules)
         creator_username, creator_orcid = get_creator(user_id)
+        prefill = {
+            slot: value
+            for slot, value in (set_metadata or {}).items()
+            if slot in PREFILL_SET_SLOTS and isinstance(value, str)
+        }
         sssom_tsv = write_sssom_tsv(
             rules,
             created=datetime.now(UTC),
@@ -224,7 +255,10 @@ def build_rules_sssom(
             # So a file exported here and uploaded to a registry elsewhere (e.g.
             # from a TRE) keeps one identity across versions, without clashing
             # with another instance's scan report of the same id.
-            set_metadata={"mapping_set_id": mapping_set_id},
+            set_metadata={"mapping_set_id": mapping_set_id, **prefill},
+            registry_notes=True,
+            copied_slots=prefill,
+            copied_from_version=set_metadata_version,
         )
         return _to_bytes(sssom_tsv)
     except Exception as e:
