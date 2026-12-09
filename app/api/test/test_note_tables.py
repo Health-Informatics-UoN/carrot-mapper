@@ -194,6 +194,34 @@ class TestDeathTableFlag(NoteTablesTestBase):
         self.assertEqual(table.table_role, TableRole.DEATH)
 
 
+class TestConceptLookupFilters(NoteTablesTestBase):
+    """The type concept input only looks up concepts in the Type Concept domain."""
+
+    def _lookup(self, **params):
+        response = self.client.get("/api/v2/omop/conceptsfilter/", params)
+        self.assertEqual(response.status_code, 200)
+        return [concept["concept_id"] for concept in response.data["results"]]
+
+    def test_domain_filter(self):
+        ehr = _concept(920002, "EHR", "Type Concept")
+
+        self.assertEqual(
+            self._lookup(concept_id=ehr.concept_id, domain_id="Type Concept"),
+            [ehr.concept_id],
+        )
+        self.assertEqual(
+            self._lookup(
+                concept_id=self.condition.concept_id, domain_id="Type Concept"
+            ),
+            [],
+        )
+        # Without the filter, concepts in any domain are found
+        self.assertEqual(
+            self._lookup(concept_id=self.condition.concept_id),
+            [self.condition.concept_id],
+        )
+
+
 class TestTableRoleDatabaseDefault(TestCase):
     def test_raw_insert_without_role_is_standard(self):
         """

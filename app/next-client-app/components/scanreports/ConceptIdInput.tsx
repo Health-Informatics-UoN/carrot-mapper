@@ -7,12 +7,14 @@ import { Input } from "@/components/ui/input";
 // A concept id input that shows the concept's name once an id is entered,
 // so people can check they typed the concept they meant. Give it a label
 // (`id` for a <Label htmlFor>, or `ariaLabel`) naming the field it fills.
+// `filter` limits the lookup to a domain and / or vocabulary.
 export function ConceptIdInput({
   id,
   ariaLabel,
   value,
   onChange,
   initialName,
+  filter,
   disabled,
   placeholder = "Concept ID",
 }: {
@@ -21,6 +23,7 @@ export function ConceptIdInput({
   value: string;
   onChange: (value: string) => void;
   initialName?: string | null;
+  filter?: ConceptFilter;
   disabled?: boolean;
   placeholder?: string;
 }) {
@@ -38,7 +41,7 @@ export function ConceptIdInput({
       return;
     }
     setStatus("loading");
-    const concept = await lookupConcept(Number(text));
+    const concept = await lookupConcept(Number(text), filter);
     if (request !== latest.current) {
       return;
     }
@@ -66,7 +69,10 @@ export function ConceptIdInput({
       />
       <span className="text-sm text-muted-foreground min-h-5">
         {status === "loading" && "Looking up concept…"}
-        {status === "unknown" && "No concept with this ID"}
+        {status === "unknown" &&
+          (filter
+            ? "No matching concept with this ID"
+            : "No concept with this ID")}
         {status === "idle" && name}
       </span>
     </div>

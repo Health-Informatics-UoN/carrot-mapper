@@ -104,13 +104,22 @@ export async function updateScanReportConceptDetail(
 }
 
 // Look up one OMOP concept by id, e.g. to show the name of a concept id
-// someone typed in. Returns null if there's no such concept.
+// someone typed in. Returns null if there's no such concept, or it isn't in
+// the domain / vocabulary given in the filter.
 export async function lookupConcept(
   conceptId: number,
+  filter: ConceptFilter = {},
 ): Promise<ConceptSummary | null> {
+  const query = new URLSearchParams({ concept_id: conceptId.toString() });
+  if (filter.domainId) {
+    query.set("domain_id", filter.domainId);
+  }
+  if (filter.vocabularyId) {
+    query.set("vocabulary_id", filter.vocabularyId);
+  }
   try {
     const page = await request<PaginatedResponse<ConceptSummary>>(
-      `v2/omop/conceptsfilter/?concept_id=${conceptId}`,
+      `v2/omop/conceptsfilter/?${query}`,
     );
     const concept = page.results[0];
     return concept

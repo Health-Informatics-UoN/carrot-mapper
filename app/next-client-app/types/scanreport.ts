@@ -41,6 +41,12 @@ interface ConceptSummary {
   concept_name: string | null;
 }
 
+// Limits a concept lookup to an OMOP domain and / or vocabulary
+interface ConceptFilter {
+  domainId?: string;
+  vocabularyId?: string;
+}
+
 interface ScanReportField {
   id: number;
   created_at: Date;

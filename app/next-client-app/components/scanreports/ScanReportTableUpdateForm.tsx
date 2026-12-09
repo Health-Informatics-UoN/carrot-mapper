@@ -17,7 +17,7 @@ import {
 import { FormikSelect } from "../form-components/FormikSelect";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "../ui/checkbox";
-import { enableReuseTriggerOption } from "@/constants";
+import { enableReuseTriggerOption, typeConceptFilter } from "@/constants";
 import {
   Select,
   SelectContent,
@@ -152,9 +152,9 @@ export function ScanReportTableUpdateForm({
             </FormItem>
 
             <FormItem>
-              <FormLabel htmlFor="tableRole">Table role</FormLabel>
+              <FormLabel htmlFor="tableRole">Target OMOP table</FormLabel>
               <FormDescription>
-                What this table&apos;s rows become in the OMOP CDM.
+                What is the target OMOP table for this table?
               </FormDescription>
               <FormControl>
                 <Select
@@ -194,6 +194,7 @@ export function ScanReportTableUpdateForm({
                   id="typeConcept"
                   value={values.typeConcept}
                   initialName={typeConceptName}
+                  filter={typeConceptFilter}
                   onChange={(value) => setFieldValue("typeConcept", value)}
                   disabled={!canUpdate}
                 />

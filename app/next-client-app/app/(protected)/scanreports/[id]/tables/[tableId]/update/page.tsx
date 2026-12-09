@@ -5,6 +5,7 @@ import {
   getScanReportTable,
 } from "@/api/scanreports";
 import { lookupConcept } from "@/api/concepts";
+import { typeConceptFilter } from "@/constants";
 import { objToQuery } from "@/lib/client-utils";
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -73,7 +74,7 @@ export default async function UpdateTable(props: UpdateTableProps) {
       ? getScanReportField(id, tableId, table.date_event.id)
       : Promise.resolve(fallbackField),
     table.type_concept
-      ? lookupConcept(table.type_concept)
+      ? lookupConcept(table.type_concept, typeConceptFilter)
       : Promise.resolve(null),
   ]);
 
