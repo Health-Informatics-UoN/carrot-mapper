@@ -31,8 +31,8 @@ from services.rules_export import (
     get_mapping_rules_as_csv,
     get_mapping_rules_json,
     get_mapping_rules_list,
-    source_concept_id_for,
 )
+from services.utils import source_concept_id_for
 
 # Made-up ids, well clear of anything the other tests create.
 SNOMED_SOURCE_ID = 9900001
