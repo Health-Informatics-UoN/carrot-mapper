@@ -1,7 +1,7 @@
-import { LogOut, Settings, User as UserIcon } from "lucide-react";
+import { Settings, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 
-import { LoginButton, LogoutButton } from "@/auth/login";
+import { LoginButton, LogoutMenuItem } from "@/auth/login";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -67,10 +67,7 @@ export async function UserMenu({
           </Link>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem>
-          <LogOut />
-          <LogoutButton />
-        </DropdownMenuItem>
+        <LogoutMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   );
