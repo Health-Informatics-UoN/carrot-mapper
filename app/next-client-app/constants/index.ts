@@ -65,3 +65,6 @@ export const CONCEPT_CREATION_TYPES: Record<
     description: "Matched by exact text to a concept name",
   },
 };
+
+// Limits concept lookups for *_type_concept_id fields to type concepts
+export const typeConceptFilter: ConceptFilter = { domainId: "Type Concept" };
