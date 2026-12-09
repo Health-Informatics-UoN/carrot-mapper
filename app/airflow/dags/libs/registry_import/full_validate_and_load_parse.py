@@ -89,7 +89,10 @@ def _split_metadata(text: str) -> tuple[list[str], str, int]:
     while pos < len(text) and text.startswith("#", pos):
         end = text.find("\n", pos)
         end = len(text) if end == -1 else end + 1
-        meta_lines.append(text[pos + 1 : end].rstrip("\r\n"))
+        # Spreadsheet programs (Excel) save each '#' line as one cell of a
+        # row padded with empty cells, i.e. trailing tabs YAML can't read.
+        # As the API's registry.validation._read_metadata.
+        meta_lines.append(text[pos + 1 : end].rstrip("\r\n\t"))
         pos = end
     return meta_lines, text[pos:], len(meta_lines)
 
