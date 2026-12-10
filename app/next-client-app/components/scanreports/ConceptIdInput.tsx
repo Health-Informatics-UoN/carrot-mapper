@@ -103,7 +103,7 @@ export function ConceptIdInput({
         {status === "loading" && "Looking up concept…"}
         {unknown &&
           (filter
-            ? "No matching concept with this ID"
+            ? "No matching Type concept with this ID"
             : "No concept with this ID")}
         {status === "idle" && name && `Found: ${name}`}
       </span>
