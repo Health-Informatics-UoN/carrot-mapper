@@ -1,7 +1,7 @@
 import { Settings, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 
-import { LogoutMenuItem } from "@/auth/login";
+import { LogoutMenuItem } from "@/auth/logout-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
