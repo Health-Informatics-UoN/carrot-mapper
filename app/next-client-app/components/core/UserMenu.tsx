@@ -1,7 +1,7 @@
 import { Settings, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 
-import { LoginButton, LogoutMenuItem } from "@/auth/login";
+import { LogoutMenuItem } from "@/auth/logout-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,7 +10,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -23,7 +22,7 @@ export async function UserMenu({
   username?: string;
 }) {
   if (!username) {
-    return <LoginButton />;
+    return null;
   }
 
   const initials =
