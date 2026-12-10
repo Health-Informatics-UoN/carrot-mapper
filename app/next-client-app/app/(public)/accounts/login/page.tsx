@@ -85,7 +85,7 @@ export default function SignIn() {
               </button>
             </div>
           </div>
-          <Button type="submit" className="w-full">
+          <Button type="submit" className="w-full mt-4">
             Login <LogIn className="icon-sm size-4" />
           </Button>
         </form>
