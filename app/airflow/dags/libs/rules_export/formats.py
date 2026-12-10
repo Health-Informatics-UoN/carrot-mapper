@@ -436,7 +436,7 @@ def add_table_level_mappings(
 
     # Note tables first: terms are only exported with the notes they refer to
     for table in sorted(tables, key=lambda t: t["table_role"] == NOTE_NLP_ROLE):
-        source_table = _clean(table["source_table"])
+        source_table = clean_name(table["source_table"])
         role = table["table_role"]
         mappings = mappings_by_table.get(table["source_table"], [])
 
@@ -510,7 +510,7 @@ def add_table_level_mappings(
                 # A fixed date, so no column is copied. Transform still needs a
                 # column to check that the row has a date.
                 block["date_mapping"] = {
-                    "source_field": _clean(table["date_field"]),
+                    "source_field": clean_name(table["date_field"]),
                     "dest_field": [],
                 }
             if record.code_lookup:
@@ -566,7 +566,7 @@ def _record_mappings(mappings: Iterable[Row]) -> _RecordMappings:
     columns: dict[str, list[str]] = {}
     for mapping in mappings:
         omop_field = mapping["omop_field"]
-        source_field = mapping["source_field"] and _clean(mapping["source_field"])
+        source_field = mapping["source_field"] and clean_name(mapping["source_field"])
         if mapping.get("map_values"):
             continue  # from value_rules, or the term column's own rules
         if omop_field == TERM_CONCEPT_FIELD:
@@ -587,7 +587,7 @@ def _record_mappings(mappings: Iterable[Row]) -> _RecordMappings:
         elif source_field:
             columns.setdefault(omop_field, []).append(source_field)
         else:
-            record.constants[omop_field] = _constant(
+            record.constants[omop_field] = parse_constant(
                 omop_field, mapping["constant_value"]
             )
     for omop_field, source_fields in columns.items():
@@ -652,10 +652,10 @@ def _code_lookup(
     """
     derived: dict[str, Any] = {
         "person_id_mapping": {
-            "source_field": _clean(table["person_field"]),
+            "source_field": clean_name(table["person_field"]),
             "dest_field": "person_id",
         },
-        "date_mapping": {"source_field": _clean(table["date_field"])},
+        "date_mapping": {"source_field": clean_name(table["date_field"])},
     }
     if table["type_concept_id"] is not None:
         derived["type_concept_id"] = int(table["type_concept_id"])

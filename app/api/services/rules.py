@@ -59,7 +59,6 @@ m_date_field_mapper = {
     ],
     "specimen": ["specimen_datetime"],
     "death": ["death_datetime"],
-    "note": ["note_datetime"],
 }
 
 # Fields of a note_nlp record that come from each concept mapped on a note_nlp
