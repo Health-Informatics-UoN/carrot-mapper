@@ -26,6 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isNoteRole } from "@/constants/note-fields";
 import { ConceptIdInput } from "./ConceptIdInput";
 
 interface FormData {
@@ -49,6 +51,18 @@ const TABLE_ROLES: { value: TableRole; label: string; description: string }[] =
       label: "Death",
       description:
         "Mapping rules for this table will have Destination table as Death, concepts will be recognised as Cause of Death, and the Date Event will map to the Death date field in OMOP CDM.",
+    },
+    {
+      value: "note",
+      label: "Note",
+      description:
+        "Each row is a clinical note and becomes a record in the note table. Once saved, the table's page is where you choose what each column is used for.",
+    },
+    {
+      value: "note_nlp",
+      label: "Note NLP",
+      description:
+        "Each row is a term an NLP system found in a note. Its mapped concepts become note_nlp records linked to their note, and records in their domain's table (e.g. conditions), marked as NLP-derived by the type concept. Once saved, the table's page is where you choose what each column is used for.",
     },
   ];
 
@@ -110,7 +124,14 @@ export function ScanReportTableUpdateForm({
       );
     } else {
       toast.success("Update Scan Report Table successful!");
-      router.push(`/scanreports/${scanreportTable.scan_report}/`);
+      if (isNoteRole(data.tableRole)) {
+        // Next is choosing what its columns are used for, on the table's page
+        router.push(
+          `/scanreports/${scanreportTable.scan_report}/tables/${scanreportTable.id}`,
+        );
+      } else {
+        router.push(`/scanreports/${scanreportTable.scan_report}/`);
+      }
     }
   };
 
@@ -189,14 +210,20 @@ export function ScanReportTableUpdateForm({
                     ?.description
                 }
               </FormDescription>
+              {values.tableRole !== scanreportTable.table_role && (
+                <RoleChangeNotice
+                  from={scanreportTable.table_role}
+                  to={values.tableRole}
+                />
+              )}
             </FormItem>
 
             <FormItem>
               <FormLabel htmlFor="typeConcept">Type concept</FormLabel>
               <FormDescription>
                 Optional. Records the provenance of every record built from this
-                table in its *_type_concept_id field, e.g. 32817 (EHR). Check
-                the ID in your vocabulary.
+                table in its *_type_concept_id field, e.g. 32858 (NLP) for a
+                Note NLP table or 32817 (EHR). Check the ID in your vocabulary.
               </FormDescription>
               <FormControl>
                 <ConceptIdInput
@@ -254,5 +281,33 @@ export function ScanReportTableUpdateForm({
         </form>
       )}
     </Formik>
+  );
+}
+
+// What a change to or from a note role does to what's already set up
+function RoleChangeNotice({ from, to }: { from: TableRole; to: TableRole }) {
+  if (!isNoteRole(from) && !isNoteRole(to)) {
+    return null;
+  }
+  return (
+    <Alert className="mt-2">
+      <AlertDescription>
+        {isNoteRole(from) && (
+          <p>
+            Saving clears what this table&apos;s columns are used for, its fixed
+            values
+            {from === "note_nlp" && " and its NLP settings"}.
+          </p>
+        )}
+        {isNoteRole(to) ? (
+          <p>
+            Concepts already mapped on this table are kept, but only count on
+            columns you choose to map to concepts.
+          </p>
+        ) : (
+          <p>Concepts already mapped on this table all count again.</p>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }

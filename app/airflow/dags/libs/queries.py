@@ -66,6 +66,39 @@ find_existing_concepts_query = """
         );
         """
 
+# The columns of a note / note_nlp table that take no concepts, because they're
+# copied into its records, hold its Person ID or Date Event, or aren't used. Their
+# concepts are neither created nor given rules. Gives no rows for tables with
+# other roles. Mirrors the API's services/column_uses.py.
+locked_columns_query = """
+    SELECT sr_field.id
+    FROM mapping_scanreportfield AS sr_field
+    JOIN mapping_scanreporttable AS sr_table ON sr_table.id = sr_field.scan_report_table_id
+    WHERE sr_table.id = %(table_id)s
+    AND sr_table.table_role IN ('note', 'note_nlp')
+    AND (
+        sr_field.id IS NOT DISTINCT FROM sr_table.person_id_id
+        OR sr_field.id IS NOT DISTINCT FROM sr_table.date_event_id
+        OR NOT (
+            (sr_table.table_role = 'note' AND sr_field.map_to_concepts)
+            OR EXISTS (
+                SELECT 1 FROM mapping_scanreporttablefieldmapping AS field_mapping
+                WHERE field_mapping.scan_report_table_id = sr_table.id
+                AND field_mapping.source_field_id = sr_field.id
+                AND (field_mapping.map_values OR field_mapping.vocabulary_id IS NOT NULL)
+            )
+        )
+    )
+"""
+
+# Concepts on locked columns are kept (the column's use may change again), but
+# leave the table's concepts here so they give no rules
+drop_locked_column_concepts_query = f"""
+    DELETE FROM temp_existing_concepts_%(table_id)s
+    WHERE source_field_id IN ({locked_columns_query});
+"""
+
+
 # This is the source field for concepts-related mapping rules created in the next step
 find_source_field_id_query = """
     -- First set the source_field_id
@@ -441,7 +474,7 @@ find_object_id_query = """
 """
 
 
-validate_reused_concepts_query = """
+validate_reused_concepts_query = f"""
 -- Remove duplicates first (without joining omop.concept)
 DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
 USING temp_reuse_concepts_%(table_id)s AS temp_table_duplicate
@@ -503,6 +536,27 @@ AND (
 -- Delete concepts that have no object_id
 DELETE FROM temp_reuse_concepts_%(table_id)s
 WHERE object_id IS NULL;
+
+-- Delete concepts for columns that take none (note / note_nlp tables only)
+DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
+USING ({locked_columns_query}) AS locked_column
+WHERE (
+    temp_table.content_type_id = (
+        SELECT id FROM django_content_type
+        WHERE app_label = 'mapping' AND model = 'scanreportfield'
+    )
+    AND temp_table.object_id = locked_column.id
+)
+OR (
+    temp_table.content_type_id = (
+        SELECT id FROM django_content_type
+        WHERE app_label = 'mapping' AND model = 'scanreportvalue'
+    )
+    AND temp_table.object_id IN (
+        SELECT sr_value.id FROM mapping_scanreportvalue AS sr_value
+        WHERE sr_value.scan_report_field_id = locked_column.id
+    )
+);
 """
 
 

@@ -16,6 +16,7 @@ from mapping.models import (
     TableRole,
 )
 
+from services.column_uses import is_locked
 from services.table_field_mappings import TERM_CONCEPT_FIELD
 
 # OMOP's standard concept_id for "No matching concept". Its domain (Metadata)
@@ -487,6 +488,10 @@ def save_mapping_rules(
     concept = scan_report_concept.concept
 
     if concept.concept_id == NO_MATCHING_CONCEPT_ID:
+        return []
+
+    # A note / note_nlp table's concepts only count on columns used for them
+    if is_locked(source_field, source_table):
         return []
 
     # Values of a column whose concepts fill one field of a note / note_nlp

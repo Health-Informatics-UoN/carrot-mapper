@@ -123,6 +123,11 @@ urlpatterns = [
         name="scan-report-fields-detail",
     ),
     path(
+        "v2/scanreports/<int:pk>/tables/<int:table_pk>/fields/<int:field_pk>/uses/",
+        views.ScanReportColumnUsesV2.as_view(),
+        name="scan-report-column-uses",
+    ),
+    path(
         "v2/scanreports/<int:pk>/tables/<int:table_pk>/fields/<int:field_pk>/values/",
         views.ScanReportValueListV2.as_view(),
         name="scan-report-values",

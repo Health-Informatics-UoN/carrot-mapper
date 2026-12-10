@@ -405,6 +405,14 @@ class ScanReportField(BaseModel):
     classification_system = models.CharField(max_length=64, blank=True, null=True)
     pass_from_source = models.BooleanField(default=True)
     field_description = models.CharField(max_length=256, blank=True, null=True)
+    # A note table's columns only take concepts where their use calls for it
+    # (see services/column_uses.py). Columns of standard and death tables always
+    # do, whatever this says. The database default is for Airflow's raw SQL.
+    map_to_concepts = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="On a note table: concepts on this column make records, as on a standard table",
+    )
     concepts = GenericRelation(ScanReportConcept)
     mapping_recommendations = GenericRelation(MappingRecommendation)
 

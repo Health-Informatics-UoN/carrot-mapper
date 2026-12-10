@@ -2,6 +2,7 @@ import logging
 
 from airflow.exceptions import AirflowException
 from libs.db import pg_hook
+from libs.queries import locked_columns_query
 from libs.utils import (
     JobStageType,
     StageStatusType,
@@ -111,12 +112,13 @@ def find_standard_concepts(**kwargs) -> None:
             # Insert data for each field-vocabulary pair
             # MATERIALIZED makes the planner start from the field's few values. Without it,
             # stale OMOP stats can make it scan every 'Maps to' relationship first (minutes vs ms).
-            find_standard_concepts_query = """
+            find_standard_concepts_query = f"""
             INSERT INTO temp_standard_concepts_%(table_id)s (sr_value_id, source_concept_id, standard_concept_id)
             WITH sr_value AS MATERIALIZED (
                 SELECT id, value
                 FROM mapping_scanreportvalue
                 WHERE scan_report_field_id = %(sr_field_id)s
+                AND scan_report_field_id NOT IN ({locked_columns_query})
             )
             SELECT
                 sr_value.id AS sr_value_id,

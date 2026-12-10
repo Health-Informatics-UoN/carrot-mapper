@@ -56,7 +56,7 @@ ROLE_OMOP_TABLE = {
 ROLE_FIELDS: dict[str, dict[str, FieldSpec]] = {
     TableRole.NOTE: {
         "note_id": FieldSpec(constant=False, required=True),
-        "note_text": FieldSpec(required=True),
+        "note_text": FieldSpec(constant=False, required=True),
         "note_title": FieldSpec(),
         "note_source_value": FieldSpec(),
         "note_class_concept_id": ConceptFieldSpec(),
@@ -74,9 +74,9 @@ ROLE_FIELDS: dict[str, dict[str, FieldSpec]] = {
         "note_nlp_concept_id": ConceptFieldSpec(
             constant=False, vocabulary=True, required=True
         ),
-        "lexical_variant": FieldSpec(required=True),
-        "snippet": FieldSpec(),
-        "offset": FieldSpec(),
+        "lexical_variant": FieldSpec(constant=False, required=True),
+        "snippet": FieldSpec(constant=False),
+        "offset": FieldSpec(constant=False),
         "nlp_system": FieldSpec(),
         "section_concept_id": ConceptFieldSpec(),
         "term_exists": FieldSpec(),
@@ -106,8 +106,9 @@ def export_problems(table) -> list[dict[str, str]]:
     when the table is exported in full, or has no note role.
 
     Each problem is {"message", "where"}, where says where it is fixed:
-    "table" (Person ID / Date Event in the table settings), "fields" (the
-    table's note / note_nlp fields) or "values" (concepts on a column's values).
+    "table" (Person ID / Date Event in Configure Table), "fields" (what each
+    column is used for, on the table's page) or "values" (concepts on a column's
+    values).
 
     Mirrors the rules export: a note table needs its Person ID, Date Event and
     required fields. A note_nlp table's term concepts come from a vocabulary's
@@ -119,7 +120,6 @@ def export_problems(table) -> list[dict[str, str]]:
     if table.table_role not in ROLE_OMOP_TABLE:
         return []
     is_nlp = table.table_role == TableRole.NOTE_NLP
-    fields_name = "Note NLP fields" if is_nlp else "Note fields"
     problems = []
     for setting, value in (
         ("Person ID", table.person_id_id),
@@ -128,8 +128,8 @@ def export_problems(table) -> list[dict[str, str]]:
         if value is None:
             problems.append(
                 {
-                    "message": f"{setting} isn't set. Choose its column at the top "
-                    "of the table settings.",
+                    "message": f"{setting} isn't set. Choose its column in "
+                    "Configure Table.",
                     "where": "table",
                 }
             )
@@ -137,29 +137,20 @@ def export_problems(table) -> list[dict[str, str]]:
         mapping.omop_field.field: mapping
         for mapping in table.field_mappings.select_related("omop_field")
     }
-    if not mappings:
-        problems.append(
-            {
-                "message": f"The {fields_name} haven't been saved. Choose how each "
-                "is filled, then click Save fields.",
-                "where": "fields",
-            }
-        )
-        return problems
     hints = {
         NOTE_KEY_FIELD: "the column holding the key of the note each term was found in"
         if is_nlp
         else "the column holding each note's key",
-        TERM_CONCEPT_FIELD: "the column holding each term's code, and how its "
-        "concept is found",
+        TERM_CONCEPT_FIELD: "the column holding each term's code",
+        "note_text": "the column holding the text of each note",
+        "lexical_variant": "the column holding each term as written in the note",
     }
     for name, spec in allowed_fields(table.table_role).items():
         if spec.required and name not in mappings:
-            what = hints.get(name, "how it's filled")
             problems.append(
                 {
-                    "message": f"{name} isn't set. In the {fields_name}, choose "
-                    f"{what}, then save.",
+                    "message": f"No column is used for {name}. Choose "
+                    f"{hints.get(name, 'one')}.",
                     "where": "fields",
                 }
             )
@@ -180,8 +171,8 @@ def export_problems(table) -> list[dict[str, str]]:
                 "mapped to concepts yet. Each term's note_nlp record, and any "
                 "condition or other record derived from it, comes from the "
                 "concept mapped to its value. If the column holds codes of a "
-                'vocabulary such as SNOMED, choose "Codes from a vocabulary" '
-                f"for {TERM_CONCEPT_FIELD} instead.",
+                "vocabulary such as SNOMED, have them looked up instead: change "
+                "what the column is used for.",
                 "where": "values",
             }
         )

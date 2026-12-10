@@ -8,6 +8,8 @@ import { FindGeneralStatus, DivideJobs } from "@/components/jobs/JobUtils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import CopyButton from "@/components/core/CopyButton";
+import { Badge } from "@/components/ui/badge";
+import { NOTE_ROLE_LABELS, isNoteRole } from "@/constants/note-fields";
 
 export const columns: ColumnDef<ScanReportTable>[] = [
   {
@@ -18,7 +20,7 @@ export const columns: ColumnDef<ScanReportTable>[] = [
     enableHiding: true,
     enableSorting: true,
     cell: ({ row }) => {
-      const { scan_report, id, name } = row.original;
+      const { scan_report, id, name, table_role } = row.original;
       return (
         <div>
           <Link href={`/scanreports/${scan_report}/tables/${id}`}>
@@ -27,6 +29,11 @@ export const columns: ColumnDef<ScanReportTable>[] = [
             </Button>
           </Link>
           <CopyButton textToCopy={name} />
+          {isNoteRole(table_role) && (
+            <Badge variant="secondary" className="ml-2">
+              {NOTE_ROLE_LABELS[table_role]}
+            </Badge>
+          )}
         </div>
       );
     }

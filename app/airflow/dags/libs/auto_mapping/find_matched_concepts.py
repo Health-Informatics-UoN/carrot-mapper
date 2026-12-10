@@ -2,6 +2,7 @@ import logging
 
 from airflow.exceptions import AirflowException
 from libs.db import pg_hook
+from libs.queries import locked_columns_query
 from libs.utils import (
     JobStageType,
     StageStatusType,
@@ -106,7 +107,7 @@ def find_matched_concepts(**kwargs) -> None:
             # data dictionary is user-typed, so e.g. "drug" must match OMOP's "Drug").
             # When more than one concept shares the same name in the domain,
             # deterministically keep the lowest concept_id.
-            find_matched_concepts_query = """
+            find_matched_concepts_query = f"""
             INSERT INTO temp_matched_concepts_%(table_id)s (sr_value_id, standard_concept_id)
             SELECT DISTINCT ON (sr_value.id)
                 sr_value.id AS sr_value_id,
@@ -118,6 +119,7 @@ def find_matched_concepts(**kwargs) -> None:
                 std_concept.standard_concept = 'S' AND
                 std_concept.invalid_reason IS NULL
             WHERE sr_value.scan_report_field_id = %(sr_field_id)s
+            AND sr_value.scan_report_field_id NOT IN ({locked_columns_query})
             ORDER BY sr_value.id, std_concept.concept_id;
             """
             try:

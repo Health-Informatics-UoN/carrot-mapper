@@ -867,6 +867,9 @@ class ScanReportTableEditSerializer(
             # Field mappings belong to the old role's OMOP table, and the NLP
             # link settings only apply to note_nlp tables
             instance.field_mappings.all().delete()
+            ScanReportField.objects.filter(scan_report_table=instance).update(
+                map_to_concepts=False
+            )
             if instance.table_role != TableRole.NOTE_NLP:
                 NlpLinkSettings.objects.filter(scan_report_table=instance).delete()
                 instance.nlp_exclusions.all().delete()
@@ -1018,6 +1021,68 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
         return data
 
 
+class ColumnUsesSerializer(serializers.Serializer):
+    """
+    What one column of a note / note_nlp table is used for: the OMOP fields it
+    fills, each with how (`map_values`, `vocabulary_id`, or neither if it's
+    copied), and whether its values are mapped to concepts as on a standard
+    table. Expects the ScanReportTable as context["table"] and the column as
+    context["source_field"].
+    """
+
+    uses = serializers.ListField(child=serializers.DictField())
+    map_to_concepts = serializers.BooleanField(required=False, default=False)
+
+    def validate_uses(self, uses):
+        column = self.context["source_field"]
+        mappings = ScanReportTableFieldMappingSerializer(
+            data=[
+                {
+                    "omop_field": use.get("omop_field"),
+                    "map_values": use.get("map_values", False),
+                    "vocabulary_id": use.get("vocabulary_id"),
+                    "source_field": column.id,
+                }
+                for use in uses
+            ],
+            many=True,
+            context=self.context,
+        )
+        mappings.is_valid(raise_exception=True)
+        names = [mapping["omop_field"].field for mapping in mappings.validated_data]
+        if len(names) != len(set(names)):
+            raise serializers.ValidationError("Each OMOP field can only be given once.")
+        return mappings.validated_data
+
+    def validate(self, data):
+        table: ScanReportTable = self.context["table"]
+        column: ScanReportField = self.context["source_field"]
+        concept_uses = [
+            use["omop_field"].field
+            for use in data["uses"]
+            if use["map_values"] or use["vocabulary_id"]
+        ]
+        if data["map_to_concepts"]:
+            if table.table_role != TableRole.NOTE:
+                raise serializers.ValidationError(
+                    "Only a Note table's columns can be mapped to concepts as on a "
+                    "standard table. On a Note NLP table, concepts come from the term "
+                    "code column."
+                )
+            concept_uses.append("records of their own")
+        if len(concept_uses) > 1:
+            raise serializers.ValidationError(
+                f"The values of '{column.name}' can only be mapped to concepts for one "
+                f"thing, not for {' and '.join(concept_uses)}."
+            )
+        if concept_uses and column.id in (table.person_id_id, table.date_event_id):
+            raise serializers.ValidationError(
+                f"'{column.name}' is this table's Person ID or Date Event, so its "
+                "values can't be mapped to concepts."
+            )
+        return data
+
+
 def value_mapping_progress(source_field: ScanReportField) -> dict:
     """How many of a field's values are mapped to concepts, for the UI"""
     from django.contrib.contenttypes.models import ContentType
@@ -1054,6 +1119,8 @@ class ScanReportFieldEditSerializer(DynamicFieldsMixin, serializers.ModelSeriali
     class Meta:
         model = ScanReportField
         fields = "__all__"
+        # Set with the column's other uses: see ScanReportColumnUsesV2
+        read_only_fields = ["map_to_concepts"]
 
 
 class ScanReportConceptSerializerV2(DynamicFieldsMixin, serializers.ModelSerializer):
