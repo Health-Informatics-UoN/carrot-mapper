@@ -43,7 +43,7 @@ export function EditButton({
       >
         {type === "table" ? "Configure" : type === "field" ? "Edit Field" : ""}
         {type === "table" ? (
-          <Settings className="ml-2 size-4" />
+          <Settings className="size-4" />
         ) : (
           <Pencil className="ml-2 size-4" />
         )}
