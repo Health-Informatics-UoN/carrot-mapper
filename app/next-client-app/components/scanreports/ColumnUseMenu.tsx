@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { RequiredIndicator } from "@/components/ui/required-indicator";
 import {
   Select,
   SelectContent,
@@ -134,25 +135,33 @@ export function ColumnUseMenu({
     // Otherwise it's saved once the vocabulary is chosen, below
   };
 
-  const toggle = (choice: Choice) =>
-    setDraft(
-      choices.includes(choice)
-        ? choices.filter((c) => c !== choice)
-        : [
-            // A column's values are only mapped to concepts for one thing, and
-            // it fills a field in one way
-            ...choices.filter(
-              (c) => !(CONCEPT_CHOICE.test(choice) && CONCEPT_CHOICE.test(c)),
-            ),
-            choice,
-          ],
+  const toggle = (choice: Choice) => {
+    if (choices.includes(choice)) {
+      setDraft(choices.filter((c) => c !== choice));
+      return;
+    }
+    // A column's values are only mapped to concepts for one thing
+    const next = choices.filter(
+      (c) => !(CONCEPT_CHOICE.test(choice) && CONCEPT_CHOICE.test(c)),
     );
+    next.push(choice);
+    // The type as it is in the source data belongs with its concept, so it's
+    // ticked too. It can be unticked.
+    if (
+      choice === "values:note_class_concept_id" &&
+      !next.includes("copy:note_source_value") &&
+      !mappings.some((m) => m.omop_field === "note_source_value")
+    ) {
+      next.push("copy:note_source_value");
+    }
+    setDraft(next);
+  };
 
   // The other column, or fixed value, that fills a field now: choosing the
   // field here takes it over
-  const takenFrom = (field: string) => {
-    const mapping = mappings.find((m) => m.omop_field === field);
-    if (!mapping || mapping.source_field === column.id) {
+  const takenFrom = (spec: TableFieldSpec) => {
+    const mapping = mappings.find((m) => m.omop_field === spec.omop_field);
+    if (!mapping || spec.multiple || mapping.source_field === column.id) {
       return null;
     }
     return mapping.source_field_name ?? "a fixed value";
@@ -161,7 +170,7 @@ export function ColumnUseMenu({
   const item = (how: How, spec: TableFieldSpec) => {
     const choice: Choice = `${how}:${spec.omop_field}`;
     const { help } = NOTE_FIELDS[role][spec.omop_field] ?? { help: "" };
-    const taken = takenFrom(spec.omop_field);
+    const taken = takenFrom(spec);
     return (
       <DropdownMenuCheckboxItem
         key={choice}
@@ -171,10 +180,16 @@ export function ColumnUseMenu({
       >
         <div>
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-medium">{label(choice)}</span>
-            {spec.required && (
-              <span className="text-xs text-muted-foreground">needed</span>
-            )}
+            <span className="font-medium">
+              {label(choice)}
+              {spec.required && (
+                <>
+                  {" "}
+                  <RequiredIndicator />
+                  <span className="sr-only">required</span>
+                </>
+              )}
+            </span>
             {taken && (
               <span className="text-xs text-muted-foreground">
                 now from {taken}
@@ -217,9 +232,7 @@ export function ColumnUseMenu({
             }`}
           >
             <span className={choices.length ? "" : "text-muted-foreground"}>
-              {saving
-                ? "Saving…"
-                : choices.map(label).join(", ") || "Not used"}
+              {saving ? "Saving…" : choices.map(label).join(", ") || "Not used"}
             </span>
             <ChevronDown className="size-4 shrink-0 opacity-50" />
           </Button>

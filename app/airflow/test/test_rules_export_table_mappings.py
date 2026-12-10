@@ -6,7 +6,12 @@ https://carrot.ac.uk/transform/rules_v2_notes_nlp for the format.
 
 import json
 
-from libs.rules_export.formats import add_table_level_mappings, rules_to_json_v2
+import pytest
+from libs.rules_export.formats import (
+    add_table_level_mappings,
+    rules_to_json_v2,
+    without_note_records,
+)
 
 METADATA = {"date_created": "2026-11-12T12:00:00+00:00", "dataset": "ds"}
 TYPE_FIELDS = {
@@ -118,10 +123,9 @@ def test_note_nlp_block_gets_reference_copies_and_type():
 
     add_table_level_mappings(
         result,
-        [table("nlp.csv", "note_nlp", type_concept_id=32858)],
+        [nlp_table(), NOTES],
         [
-            field_mapping("nlp.csv", "note_id", source_field="note_ref"),
-            field_mapping("nlp.csv", "lexical_variant", source_field="term"),
+            *NLP_REQUIRED,
             field_mapping("nlp.csv", "nlp_system", constant_value="MedCAT"),
         ],
         TYPE_FIELDS,
@@ -132,6 +136,14 @@ def test_note_nlp_block_gets_reference_copies_and_type():
         "references": {"note_id": {"table": "note", "source_field": "note_ref"}},
         "field_mappings": {"lexical_variant": "term"},
         "constant_mappings": {"nlp_system": "MedCAT"},
+        # When the NLP system ran, not the note's date
+        "date_mapping": {
+            "source_field": "processed_on",
+            "dest_field": ["nlp_datetime"],
+        },
+        "exclusion_flags": {
+            "term_exists": {"exclude_values": {}, "included": "Y", "excluded": "N"}
+        },
     }
     # note_nlp has no type concept field; the derived conditions get it
     assert result["condition_occurrence"]["nlp.csv"]["constant_mappings"] == {
@@ -175,14 +187,13 @@ def test_json_v2_keeps_note_nlp_concepts_without_source_value():
     rules = [
         rule("note_nlp", "note_nlp_concept_id", 4329847),
         rule("note_nlp", "note_nlp_source_concept_id", 4329847),
-        rule("note_nlp", "nlp_datetime", source_field="note_date", value=None),
     ]
 
     cdm = json.loads(
         rules_to_json_v2(
             rules,
             METADATA,
-            [table("nlp.csv", "note_nlp")],
+            [nlp_table(), NOTES],
             NLP_REQUIRED,
             TYPE_FIELDS,
         )
@@ -194,7 +205,7 @@ def test_json_v2_keeps_note_nlp_concepts_without_source_value():
         "note_nlp_source_concept_id": [4329847],
     }
     assert block["date_mapping"] == {
-        "source_field": "note_date",
+        "source_field": "processed_on",
         "dest_field": ["nlp_datetime"],
     }
     assert block["references"] == {
@@ -217,14 +228,20 @@ def nlp_table(**link):
         "source_domain_concept_id": None,
         "relationship_concept_id": None,
         "reverse_relationship_concept_id": None,
+        "all_terms_apply": True,
         **link,
     }
 
 
-# What a Note NLP table needs mapped to be exported
+# The note table a Note NLP table's terms belong to
+NOTES = table("notes.csv", "note")
+# What a Note NLP table needs mapped to be exported, and its note table's key
 NLP_REQUIRED = [
     field_mapping("nlp.csv", "note_id", source_field="note_ref"),
     field_mapping("nlp.csv", "lexical_variant", source_field="term"),
+    field_mapping("nlp.csv", "nlp_datetime", source_field="processed_on"),
+    field_mapping("notes.csv", "note_id", source_field="note_ref"),
+    field_mapping("notes.csv", "note_text", source_field="text"),
 ]
 
 LINK = {
@@ -249,7 +266,7 @@ def nlp_result():
 def test_derived_blocks_are_gated_on_note_nlp():
     result = nlp_result()
 
-    add_table_level_mappings(result, [nlp_table()], NLP_REQUIRED, TYPE_FIELDS)
+    add_table_level_mappings(result, [nlp_table(), NOTES], NLP_REQUIRED, TYPE_FIELDS)
 
     assert result["condition_occurrence"]["nlp.csv"]["derived_from"] == {
         "table": "note_nlp"
@@ -264,7 +281,7 @@ def test_derived_blocks_get_exclusions_and_links():
 
     add_table_level_mappings(
         result,
-        [nlp_table(**LINK)],
+        [nlp_table(**LINK), NOTES],
         NLP_REQUIRED,
         TYPE_FIELDS,
         nlp_exclusions=[
@@ -313,7 +330,7 @@ def test_json_v2_passes_nlp_settings_through():
         rules_to_json_v2(
             rules,
             METADATA,
-            [nlp_table(**LINK)],
+            [nlp_table(**LINK), NOTES],
             NLP_REQUIRED,
             TYPE_FIELDS,
             [
@@ -406,7 +423,7 @@ def test_note_nlp_section_from_values_keeps_term_concepts_separate():
     ]
 
     cdm = json.loads(
-        rules_to_json_v2(rules, METADATA, [nlp_table()], nlp_fields, TYPE_FIELDS)
+        rules_to_json_v2(rules, METADATA, [nlp_table(), NOTES], nlp_fields, TYPE_FIELDS)
     )["cdm"]
 
     block = cdm["note_nlp"]["nlp.csv"]
@@ -427,15 +444,11 @@ def vocabulary_mapping(vocabulary_id="SNOMED", source_field="snomed_code"):
 def test_term_codes_from_a_vocabulary_become_code_lookup():
     # No concepts are mapped in Mapper: the block is made for the lookup alone
     result: dict = {}
-    mappings = [
-        vocabulary_mapping(),
-        field_mapping("nlp.csv", "note_id", source_field="note_ref"),
-        field_mapping("nlp.csv", "lexical_variant", source_field="term"),
-    ]
+    mappings = [vocabulary_mapping(), *NLP_REQUIRED]
 
     add_table_level_mappings(
         result,
-        [nlp_table(**LINK)],
+        [nlp_table(**LINK), NOTES],
         mappings,
         TYPE_FIELDS,
         nlp_exclusions=[
@@ -450,7 +463,7 @@ def test_term_codes_from_a_vocabulary_become_code_lookup():
 
     block = result["note_nlp"]["nlp.csv"]
     assert block["date_mapping"] == {
-        "source_field": "note_date",
+        "source_field": "processed_on",
         "dest_field": ["nlp_datetime"],
     }
     assert block["references"]["note_id"]["source_field"] == "note_ref"
@@ -485,7 +498,7 @@ def test_code_lookup_keeps_hand_mapped_term_concepts():
         rules_to_json_v2(
             rules,
             METADATA,
-            [nlp_table()],
+            [nlp_table(), NOTES],
             [vocabulary_mapping(), *NLP_REQUIRED],
             TYPE_FIELDS,
         )
@@ -511,7 +524,7 @@ def test_term_column_from_values_keeps_its_usual_rules():
 
     output = json.loads(
         rules_to_json_v2(
-            rules, METADATA, [nlp_table()], [mapping, *NLP_REQUIRED], TYPE_FIELDS
+            rules, METADATA, [nlp_table(), NOTES], [mapping, *NLP_REQUIRED], TYPE_FIELDS
         )
     )["cdm"]
 
@@ -545,7 +558,9 @@ def test_note_nlp_table_without_required_mappings_is_left_out():
         [field_mapping("nlp.csv", "lexical_variant", source_field="term")],
     ):
         output = json.loads(
-            rules_to_json_v2(rules, METADATA, [nlp_table()], mappings, TYPE_FIELDS)
+            rules_to_json_v2(
+                rules, METADATA, [nlp_table(), NOTES], mappings, TYPE_FIELDS
+            )
         )["cdm"]
         assert output == {}, mappings
 
@@ -561,7 +576,99 @@ def test_note_nlp_table_left_out_keeps_other_tables():
         },
     ]
     output = json.loads(
-        rules_to_json_v2(rules, METADATA, [nlp_table()], [], TYPE_FIELDS)
+        rules_to_json_v2(rules, METADATA, [nlp_table(), NOTES], [], TYPE_FIELDS)
     )["cdm"]
     assert list(output) == ["condition_occurrence"]
     assert list(output["condition_occurrence"]) == ["gp.csv"]
+
+
+NLP_RULES = [
+    rule("note_nlp", "note_nlp_concept_id", 1),
+    rule("condition_occurrence", "condition_concept_id", 1),
+]
+
+
+def nlp_export(tables, mappings=NLP_REQUIRED, exclusions=()):
+    return json.loads(
+        rules_to_json_v2(NLP_RULES, METADATA, tables, mappings, TYPE_FIELDS, exclusions)
+    )["cdm"]
+
+
+NEGATED = {
+    "source_table": "nlp.csv",
+    "source_field": "negated",
+    "excluded_values": ["true"],
+}
+
+
+def test_terms_need_exclusions_or_a_check_that_none_are_needed():
+    unchecked = nlp_table(all_terms_apply=False)
+
+    # Otherwise negated terms would become the patient's conditions
+    assert list(nlp_export([unchecked, NOTES])) == ["note"]
+
+    assert "condition_occurrence" in nlp_export([nlp_table(), NOTES])
+    cdm = nlp_export([unchecked, NOTES], exclusions=[NEGATED])
+    derived = cdm["condition_occurrence"]["nlp.csv"]["derived_from"]
+    assert derived["exclude_values"] == {"negated": ["true"]}
+    # term_exists follows from the same exclusions
+    assert cdm["note_nlp"]["nlp.csv"]["exclusion_flags"]["term_exists"] == {
+        "exclude_values": {"negated": ["true"]},
+        "included": "Y",
+        "excluded": "N",
+    }
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [
+        [nlp_table()],
+        [nlp_table(), table("notes.csv", "note", date=None)],
+        [nlp_table(), table("notes.csv", "standard")],
+    ],
+    ids=["no note table", "incomplete note table", "standard table"],
+)
+def test_terms_need_notes_to_belong_to(tables):
+    # Transform stops on rules that refer to notes there aren't any of
+    assert "note_nlp" not in nlp_export(tables)
+    assert "condition_occurrence" not in nlp_export(tables)
+
+
+def test_fixed_nlp_date():
+    mappings = [m for m in NLP_REQUIRED if m["omop_field"] != "nlp_datetime"]
+    assert "note_nlp" not in nlp_export([nlp_table(), NOTES], mappings)
+
+    mappings += [field_mapping("nlp.csv", "nlp_datetime", constant_value="2026-11-01")]
+    block = nlp_export([nlp_table(), NOTES], mappings)["note_nlp"]["nlp.csv"]
+    assert block["constant_mappings"] == {
+        "nlp_date": "2026-11-01",
+        "nlp_datetime": "2026-11-01 00:00:00",
+    }
+    assert block["date_mapping"] == {"source_field": "note_date", "dest_field": []}
+
+
+def test_several_columns_join_into_one_field():
+    one = field_mapping("nlp.csv", "term_modifiers", source_field="negated")
+    two = field_mapping("nlp.csv", "term_modifiers", source_field="subject")
+
+    block = nlp_export([nlp_table(), NOTES], [*NLP_REQUIRED, one])["note_nlp"]
+    assert block["nlp.csv"]["field_mappings"]["term_modifiers"] == "negated"
+    assert "joined_mappings" not in block["nlp.csv"]
+
+    block = nlp_export([nlp_table(), NOTES], [*NLP_REQUIRED, one, two])["note_nlp"]
+    assert "term_modifiers" not in block["nlp.csv"]["field_mappings"]
+    assert block["nlp.csv"]["joined_mappings"] == {
+        "term_modifiers": ["negated", "subject"]
+    }
+
+
+def test_json_v1_leaves_out_what_it_cannot_hold():
+    note_class = note_rule("note_class_concept_id", "Discharge summary", 706531, 12)
+    diagnosis = {**note_class, "dest_table": "condition_occurrence"}
+    lab = {**rule("measurement", "measurement_concept_id", 2), "source_table": "l.csv"}
+
+    # Note tables keep the records of columns mapped to concepts. NLP tables keep
+    # nothing: JSON v1 can't exclude their negated terms.
+    assert without_note_records(
+        [*NLP_RULES, note_class, diagnosis, lab], ["nlp.csv"]
+    ) == [diagnosis, lab]

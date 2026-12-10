@@ -1,5 +1,6 @@
 import csv
 from collections import Counter, defaultdict
+from datetime import date
 from io import BytesIO, StringIO
 
 import openpyxl  # type: ignore
@@ -1005,6 +1006,13 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"constant_value": f"'{name}' can't take a constant value."}
                 )
+            if spec.date and not _is_date(constant):
+                raise serializers.ValidationError(
+                    {
+                        "constant_value": f"'{name}': '{constant}' is not a date such as "
+                        "2026-12-31."
+                    }
+                )
             if spec.concept and not (
                 constant.isdigit()
                 and Concept.objects.filter(concept_id=int(constant)).exists()
@@ -1019,6 +1027,13 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
             table__table=ROLE_OMOP_TABLE[table.table_role], field=name
         )
         return data
+
+
+def _is_date(value: str) -> bool:
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
 
 
 class ColumnUsesSerializer(serializers.Serializer):
@@ -1279,7 +1294,9 @@ class NlpDerivedRecordExclusionSerializer(serializers.Serializer):
 class NlpSettingsSerializer(serializers.Serializer):
     """
     A note_nlp table's derived-record settings: the fact_relationship link
-    concepts (all three, or none) and the exclusions.
+    concepts (all three, or none), the exclusions, and whether someone has
+    checked that none are needed (`all_terms_apply`). Anything left out of the
+    data is left as it is.
     """
 
     LINK_FIELDS = [
@@ -1294,8 +1311,18 @@ class NlpSettingsSerializer(serializers.Serializer):
         required=False, allow_null=True
     )
     exclusions = NlpDerivedRecordExclusionSerializer(many=True, required=False)
+    all_terms_apply = serializers.BooleanField(required=False)
 
     def validate(self, data):
+        if data.get("all_terms_apply") and data.get("exclusions"):
+            raise serializers.ValidationError(
+                "Either every term is about the patient, or some are excluded."
+            )
+        given = [name for name in self.LINK_FIELDS if name in data]
+        if given and len(given) < len(self.LINK_FIELDS):
+            raise serializers.ValidationError(
+                "Give all three fact_relationship concepts together."
+            )
         link = [data.get(name) for name in self.LINK_FIELDS]
         if any(link) and not all(link):
             raise serializers.ValidationError(
@@ -1341,16 +1368,27 @@ class NlpSettingsSerializer(serializers.Serializer):
                 }
                 for exclusion in exclusions
             ],
+            "all_terms_apply": bool(link and link.all_terms_apply),
         }
 
     def save_to(self, table: ScanReportTable) -> None:
         data = self.validated_data
+        changes = {
+            f"{name}_id": data[name] or None
+            for name in self.LINK_FIELDS
+            if name in data
+        }
+        if "all_terms_apply" in data:
+            changes["all_terms_apply"] = data["all_terms_apply"]
+        if data.get("exclusions"):
+            changes["all_terms_apply"] = False
         NlpLinkSettings.objects.update_or_create(
-            scan_report_table=table,
-            defaults={
-                f"{name}_id": data.get(name) or None for name in self.LINK_FIELDS
-            },
+            scan_report_table=table, defaults=changes
         )
+        if data.get("all_terms_apply"):
+            table.nlp_exclusions.all().delete()
+        if "exclusions" not in data:
+            return
         table.nlp_exclusions.all().delete()
         NlpDerivedRecordExclusion.objects.bulk_create(
             NlpDerivedRecordExclusion(

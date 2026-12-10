@@ -12,6 +12,7 @@ from libs.rules_export.formats import (
     rules_to_csv,
     rules_to_json_v1,
     rules_to_json_v2,
+    without_note_records,
 )
 from libs.rules_export.sssom import write_sssom_tsv
 from libs.utils import update_job_status
@@ -97,6 +98,14 @@ def build_rules_json(scan_report_name: str, scan_report_id: int) -> BytesIO:
             "SELECT * FROM temp_rules_export_%(scan_report_id)s_json ORDER BY sr_concept_id;",
             scan_report_id,
         )
+        note_nlp_tables = _fetch_rows(
+            """
+            SELECT name FROM mapping_scanreporttable
+            WHERE scan_report_id = %(scan_report_id)s AND table_role = 'note_nlp';
+            """,
+            scan_report_id,
+        )
+        rules = without_note_records(rules, [row["name"] for row in note_nlp_tables])
         return _to_bytes(rules_to_json_v1(rules, metadata))
     except Exception as e:
         logging.error(f"Error building rules JSON: {e!s}")
@@ -135,7 +144,8 @@ def _fetch_table_level_mappings(
             date_field.name AS date_field,
             nlp_link.source_domain_concept_id,
             nlp_link.relationship_concept_id,
-            nlp_link.reverse_relationship_concept_id
+            nlp_link.reverse_relationship_concept_id,
+            COALESCE(nlp_link.all_terms_apply, FALSE) AS all_terms_apply
         FROM mapping_scanreporttable AS sr_table
         LEFT JOIN mapping_scanreportfield AS person_field ON person_field.id = sr_table.person_id_id
         LEFT JOIN mapping_scanreportfield AS date_field ON date_field.id = sr_table.date_event_id

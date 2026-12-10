@@ -722,9 +722,9 @@ create_file_entry_query = """
 
 
 # On a note_nlp table, every concept also becomes a note_nlp record: rules for its
-# date (from the table's date event) and its concept fields (from the field the
-# concept is on). note_nlp has no person_id. Concepts whose domain has no
-# destination table of its own get these rules too.
+# concept fields, from the field the concept is on. The rest of the record,
+# including the date the NLP system ran, comes from the table's field mappings.
+# Concepts whose domain has no destination table of its own get these rules too.
 create_note_nlp_rules_query = """
     INSERT INTO mapping_mappingrule (
         created_at, updated_at, omop_field_id, source_field_id, concept_id, scan_report_id, approved
@@ -733,10 +733,7 @@ create_note_nlp_rules_query = """
         NOW(),
         NOW(),
         omop_field.id,
-        CASE
-            WHEN omop_field.field = 'nlp_datetime' THEN %(date_field_id)s
-            ELSE temp_table.source_field_id
-        END,
+        temp_table.source_field_id,
         temp_table.sr_concept_id,
         %(scan_report_id)s,
         TRUE
@@ -746,7 +743,7 @@ create_note_nlp_rules_query = """
         ON sr_concept.id = temp_table.sr_concept_id
         AND sr_concept.concept_id <> 0
     JOIN mapping_omopfield AS omop_field
-        ON omop_field.field IN ('nlp_datetime', 'note_nlp_concept_id', 'note_nlp_source_concept_id')
+        ON omop_field.field IN ('note_nlp_concept_id', 'note_nlp_source_concept_id')
     JOIN mapping_omoptable AS omop_table
         ON omop_table.id = omop_field.table_id AND omop_table.table = 'note_nlp'
     WHERE (SELECT table_role FROM mapping_scanreporttable WHERE id = %(table_id)s) = 'note_nlp'

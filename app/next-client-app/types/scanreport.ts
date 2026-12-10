@@ -56,6 +56,8 @@ interface TableFieldSpec {
   concept: boolean; // the constant must be a concept id
   values: boolean; // can take the concepts mapped to a column's values
   vocabulary: boolean; // can take a vocabulary's codes, looked up by Transform
+  multiple: boolean; // several columns can fill it together
+  date: boolean; // the constant must be a date
 }
 
 interface TableFieldMapping {
@@ -101,15 +103,6 @@ interface TableFieldMappings {
   fields: TableFieldSpec[];
   mappings: TableFieldMapping[];
   columns: NoteTableColumn[];
-  // Why the table would be left out of the exported rules (empty if it isn't)
-  export_problems: NoteTableExportProblem[];
-}
-
-// Something to set before a note / note_nlp table is fully exported, and where
-// it's set: Configure Table, the table's columns, or a column's values
-interface NoteTableExportProblem {
-  message: string;
-  where: "table" | "fields" | "values";
 }
 
 // A note / note_nlp table as listed on the rules page
@@ -119,7 +112,6 @@ interface NoteTableSummary {
   table_role: "note" | "note_nlp";
   type_concept_id: number | null;
   mappings: TableFieldMapping[];
-  export_problems: NoteTableExportProblem[];
 }
 
 interface FixedValueInput {
@@ -138,13 +130,13 @@ interface NlpSettings {
   relationship_concept: ConceptSummary | null;
   reverse_relationship_concept: ConceptSummary | null;
   exclusions: NlpExclusion[];
+  all_terms_apply: boolean; // someone checked that no terms need excluding
 }
 
+// Settings left out stay as they are
 interface NlpSettingsInput {
-  source_domain_concept: number | null;
-  relationship_concept: number | null;
-  reverse_relationship_concept: number | null;
-  exclusions: { source_field: number; excluded_values: string[] }[];
+  exclusions?: { source_field: number; excluded_values: string[] }[];
+  all_terms_apply?: boolean;
 }
 
 interface ScanReportField {

@@ -289,7 +289,7 @@ export async function updateTableNlpSettings(
         body: JSON.stringify(settings),
       },
     );
-    revalidatePath(`/scanreports/${scanReportId}/tables/${tableId}/update`);
+    revalidatePath(`/scanreports/${scanReportId}/tables/${tableId}`, "layout");
     return { data };
   } catch (error: any) {
     return { errorMessage: error.message };

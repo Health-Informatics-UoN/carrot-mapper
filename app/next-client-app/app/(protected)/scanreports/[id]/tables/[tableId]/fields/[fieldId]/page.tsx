@@ -10,7 +10,7 @@ import { columns, readOnlyColumns } from "./columns";
 import { ConceptDataTableV3 } from "@/components/concepts/ConceptDataTableV3";
 import { TableBreadcrumbs } from "@/components/scanreports/TableBreadcrumbs";
 import { ConceptDataFilter } from "@/components/concepts/ConceptDataFilter";
-import { ColumnUseNotice } from "@/components/scanreports/ColumnUseNotice";
+import { ColumnUseInfo } from "@/components/scanreports/ColumnUseInfo";
 import { isNoteRole } from "@/constants/note-fields";
 
 interface ScanReportsValueProps {
@@ -71,7 +71,7 @@ export default async function ScanReportsValue(props: ScanReportsValueProps) {
     <div>
       <div className="flex justify-between items-center">{breadcrumbs}</div>
       {column && fieldMappings && (
-        <ColumnUseNotice
+        <ColumnUseInfo
           scanReportId={id}
           table={table}
           column={column}

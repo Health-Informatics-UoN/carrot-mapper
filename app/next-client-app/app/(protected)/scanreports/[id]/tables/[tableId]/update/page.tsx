@@ -3,17 +3,12 @@ import {
   getScanReportField,
   getScanReportPermissions,
   getScanReportTable,
-  getTableFieldMappings,
-  getTableNlpSettings,
 } from "@/api/scanreports";
 import { lookupConcept } from "@/api/concepts";
 import { typeConceptFilter } from "@/constants";
-import { isNoteRole } from "@/constants/note-fields";
 import { objToQuery } from "@/lib/client-utils";
-import { AlertCircleIcon, TableProperties } from "lucide-react";
+import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { NlpSettingsForm } from "@/components/scanreports/NlpSettingsForm";
-import { NoteFixedValuesForm } from "@/components/scanreports/NoteFixedValuesForm";
 import { ScanReportTableUpdateForm } from "@/components/scanreports/ScanReportTableUpdateForm";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -71,28 +66,17 @@ export default async function UpdateTable(props: UpdateTableProps) {
     scan_report_table: 0,
   };
 
-  const isNoteTable = isNoteRole(table.table_role);
-
-  const [personId, dateEvent, typeConcept, fieldMappings, nlpSettings] =
-    await Promise.all([
-      table.person_id?.id
-        ? getScanReportField(id, tableId, table.person_id.id)
-        : Promise.resolve(fallbackField),
-      table.date_event?.id
-        ? getScanReportField(id, tableId, table.date_event.id)
-        : Promise.resolve(fallbackField),
-      table.type_concept
-        ? lookupConcept(table.type_concept, typeConceptFilter)
-        : Promise.resolve(null),
-      isNoteTable ? getTableFieldMappings(id, tableId) : Promise.resolve(null),
-      table.table_role === "note_nlp"
-        ? getTableNlpSettings(id, tableId)
-        : Promise.resolve(null),
-    ]);
-
-  const canUpdate =
-    permissions.permissions.includes("CanEdit") ||
-    permissions.permissions.includes("CanAdmin");
+  const [personId, dateEvent, typeConcept] = await Promise.all([
+    table.person_id?.id
+      ? getScanReportField(id, tableId, table.person_id.id)
+      : Promise.resolve(fallbackField),
+    table.date_event?.id
+      ? getScanReportField(id, tableId, table.date_event.id)
+      : Promise.resolve(fallbackField),
+    table.type_concept
+      ? lookupConcept(table.type_concept, typeConceptFilter)
+      : Promise.resolve(null),
+  ]);
 
   return (
     <div>
@@ -116,8 +100,7 @@ export default async function UpdateTable(props: UpdateTableProps) {
           </AlertDescription>
         </Alert>
       )}
-      {/* Note settings are long, so on wide screens they go beside the form */}
-      <div className="mt-1 grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:items-start 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="mt-1">
         <ScanReportTableUpdateForm
           scanreportFields={scanReportsFields}
           scanreportTable={table}
@@ -126,45 +109,6 @@ export default async function UpdateTable(props: UpdateTableProps) {
           dateEvent={dateEvent}
           typeConceptName={typeConcept?.concept_name ?? null}
         />
-        {isNoteTable && (
-          <div className="flex flex-col gap-8">
-            <Alert className="max-w-4xl">
-              <TableProperties />
-              <AlertTitle>
-                What each column is used for is on the table&apos;s page
-              </AlertTitle>
-              <AlertDescription>
-                <p>
-                  This page has the settings that aren&apos;t about one column.{" "}
-                  <Link
-                    className="underline underline-offset-4"
-                    href={`/scanreports/${id}/tables/${tableId}`}
-                  >
-                    Open the table&apos;s columns
-                  </Link>
-                </p>
-              </AlertDescription>
-            </Alert>
-            {fieldMappings && (
-              <NoteFixedValuesForm
-                scanReportId={table.scan_report}
-                tableId={table.id}
-                role={table.table_role}
-                fieldMappings={fieldMappings}
-                canUpdate={canUpdate}
-              />
-            )}
-            {nlpSettings && (
-              <NlpSettingsForm
-                scanReportId={table.scan_report}
-                tableId={table.id}
-                settings={nlpSettings}
-                scanReportFields={scanReportsFields}
-                canUpdate={canUpdate}
-              />
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

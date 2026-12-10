@@ -24,6 +24,12 @@ class FieldSpec:
     # True if the field may take codes of an OMOP vocabulary from a source
     # column, for Carrot Transform to look up
     vocabulary: bool = False
+    # True if several source columns can fill the field together
+    multiple: bool = False
+    # True if a constant must be a date
+    date: bool = False
+    # The longest text the field can hold in the CDM
+    max_length: int | None = None
 
     @property
     def concept(self) -> bool:
@@ -45,6 +51,9 @@ class ConceptFieldSpec(FieldSpec):
         return True
 
 
+# The note_nlp field for when the NLP system ran; exported with nlp_date
+NLP_DATE_FIELD = "nlp_datetime"
+
 # The OMOP table each role's field mappings belong to, and its mappable fields.
 # note_id names the source column holding a note's key: on a note table it is
 # the note's own key, on a note_nlp table the key of the note it belongs to.
@@ -57,14 +66,13 @@ ROLE_FIELDS: dict[str, dict[str, FieldSpec]] = {
     TableRole.NOTE: {
         "note_id": FieldSpec(constant=False, required=True),
         "note_text": FieldSpec(constant=False, required=True),
-        "note_title": FieldSpec(),
-        "note_source_value": FieldSpec(),
+        "note_title": FieldSpec(max_length=250),
+        "note_source_value": FieldSpec(max_length=50),
         "note_class_concept_id": ConceptFieldSpec(),
         "encoding_concept_id": ConceptFieldSpec(),
         "language_concept_id": ConceptFieldSpec(),
-        "note_event_id": FieldSpec(constant=False),
-        # Names the table note_event_id refers to: one fixed value per table
-        "note_event_field_concept_id": ConceptFieldSpec(values=False),
+        # Not note_event_id: it takes the id a record is given in the CDM, which
+        # isn't in the source data
     },
     TableRole.NOTE_NLP: {
         "note_id": FieldSpec(constant=False, required=True),
@@ -74,14 +82,17 @@ ROLE_FIELDS: dict[str, dict[str, FieldSpec]] = {
         "note_nlp_concept_id": ConceptFieldSpec(
             constant=False, vocabulary=True, required=True
         ),
-        "lexical_variant": FieldSpec(constant=False, required=True),
-        "snippet": FieldSpec(constant=False),
-        "offset": FieldSpec(constant=False),
-        "nlp_system": FieldSpec(),
+        "lexical_variant": FieldSpec(constant=False, required=True, max_length=250),
+        # When the NLP system ran. Not the date of the note, which is the table's
+        # Date Event and goes on the records derived from the term.
+        NLP_DATE_FIELD: FieldSpec(required=True, date=True),
+        "snippet": FieldSpec(constant=False, max_length=250),
+        "offset": FieldSpec(constant=False, max_length=50),
+        "nlp_system": FieldSpec(max_length=250),
         "section_concept_id": ConceptFieldSpec(),
-        "term_exists": FieldSpec(),
-        "term_temporal": FieldSpec(),
-        "term_modifiers": FieldSpec(),
+        # Not term_exists: it follows from the table's exclusions
+        "term_temporal": FieldSpec(max_length=50),
+        "term_modifiers": FieldSpec(constant=False, multiple=True, max_length=2000),
     },
 }
 
@@ -99,81 +110,204 @@ def allowed_fields(role: str) -> dict[str, FieldSpec]:
     return ROLE_FIELDS.get(role, {})
 
 
-def export_problems(table) -> list[dict[str, str]]:
+def export_problems(table) -> list[dict]:
     """
-    Why a note or note_nlp Scan Report Table would be left out of the exported
-    rules (or exported without its note link), for the person mapping it. Empty
-    when the table is exported in full, or has no note role.
+    What to put right on a note or note_nlp Scan Report Table, for the person
+    mapping it. Empty when there's nothing, or the table has no note role.
 
-    Each problem is {"message", "where"}, where says where it is fixed:
-    "table" (Person ID / Date Event in Configure Table), "fields" (what each
-    column is used for, on the table's page) or "values" (concepts on a column's
-    values).
+    Each problem is {"message", "where", "blocking"}. Blocking problems keep the
+    table out of the exported rules; the others are worth fixing, but don't.
+    "where" says where it's fixed:
 
-    Mirrors the rules export: a note table needs its Person ID, Date Event and
-    required fields. A note_nlp table's term concepts come from a vocabulary's
-    codes (looked up by Transform) or from concepts mapped to its term column's
-    values, so with the latter it needs at least one.
+    - "table": Configure Table
+    - "fields": what each column is used for, on the table's page
+    - "values": the concepts on a column's values
+    - "terms": which terms count as the patient's, on the table's page
+    - "notes": the scan report's note table
+
+    Mirrors the rules export (add_table_level_mappings in Airflow).
     """
     from mapping.models import MappingRule
 
     if table.table_role not in ROLE_OMOP_TABLE:
         return []
     is_nlp = table.table_role == TableRole.NOTE_NLP
-    problems = []
+    problems: list[dict] = []
+
+    def add(where: str, message: str, blocking: bool = True):
+        problems.append({"message": message, "where": where, "blocking": blocking})
+
     for setting, value in (
         ("Person ID", table.person_id_id),
         ("Date Event", table.date_event_id),
     ):
         if value is None:
-            problems.append(
-                {
-                    "message": f"{setting} isn't set. Choose its column in "
-                    "Configure Table.",
-                    "where": "table",
-                }
-            )
+            add("table", f"{setting} isn't set. Choose its column in Configure Table.")
+
     mappings = {
         mapping.omop_field.field: mapping
-        for mapping in table.field_mappings.select_related("omop_field")
+        for mapping in table.field_mappings.select_related("omop_field", "source_field")
     }
     hints = {
-        NOTE_KEY_FIELD: "the column holding the key of the note each term was found in"
+        NOTE_KEY_FIELD: "Choose the column holding the key of the note each term was found in."
         if is_nlp
-        else "the column holding each note's key",
-        TERM_CONCEPT_FIELD: "the column holding each term's code",
-        "note_text": "the column holding the text of each note",
-        "lexical_variant": "the column holding each term as written in the note",
+        else "Choose the column holding each note's key.",
+        TERM_CONCEPT_FIELD: "Choose the column holding each term's code.",
+        "note_text": "Choose the column holding the text of each note.",
+        "lexical_variant": "Choose the column holding each term as written in the note.",
+        NLP_DATE_FIELD: "Choose the column holding the date the NLP system ran, or "
+        "add it as a fixed value.",
     }
     for name, spec in allowed_fields(table.table_role).items():
         if spec.required and name not in mappings:
-            problems.append(
-                {
-                    "message": f"No column is used for {name}. Choose "
-                    f"{hints.get(name, 'one')}.",
-                    "where": "fields",
-                }
+            add(
+                "fields", f"No column is used for {name}. {hints.get(name, '')}".strip()
             )
-    term = mappings.get(TERM_CONCEPT_FIELD)
-    if (
-        is_nlp
-        and term is not None
-        and term.map_values
-        and not MappingRule.objects.filter(
-            source_field__scan_report_table=table,
-            omop_field__table__table="note_nlp",
-            omop_field__field=TERM_CONCEPT_FIELD,
-        ).exists()
-    ):
-        problems.append(
-            {
-                "message": f"None of the values of {term.source_field.name} are "
-                "mapped to concepts yet. Each term's note_nlp record, and any "
-                "condition or other record derived from it, comes from the "
-                "concept mapped to its value. If the column holds codes of a "
-                "vocabulary such as SNOMED, have them looked up instead: change "
-                "what the column is used for.",
-                "where": "values",
-            }
+
+    if is_nlp:
+        term = mappings.get(TERM_CONCEPT_FIELD)
+        if (
+            term is not None
+            and term.map_values
+            and not MappingRule.objects.filter(
+                source_field__scan_report_table=table,
+                omop_field__table__table="note_nlp",
+                omop_field__field=TERM_CONCEPT_FIELD,
+            ).exists()
+        ):
+            add(
+                "values",
+                f"None of the values of {term.source_field.name} are mapped to "
+                "concepts yet. Each term's note_nlp record, and any condition or "
+                "other record derived from it, comes from the concept mapped to its "
+                "value. If the column holds codes of a vocabulary such as SNOMED, "
+                "have them looked up instead: change what the column is used for.",
+            )
+        if not terms_reviewed(table):
+            add(
+                "terms",
+                "It isn't set which terms are about the patient. Terms that are "
+                "negated, or about a relative, would otherwise become the patient's "
+                "conditions. Choose which to leave out, or confirm that every term is "
+                "about the patient.",
+            )
+        if not note_table_ready(table.scan_report_id):
+            add(
+                "notes",
+                "This scan report has no note table that's ready to export, so these "
+                "terms have no notes to belong to. Set up the note table first.",
+            )
+
+    if table.type_concept_id is None:
+        add(
+            "table",
+            "No type concept is set, so "
+            + (
+                "records derived from these terms won't be marked as coming from "
+                "NLP. Use 32858 (NLP)."
+                if is_nlp
+                else "the notes won't say where they came from. Use e.g. 32831 (EHR "
+                "note)."
+            ),
+            blocking=False,
         )
+    problems += _too_long(table)
     return problems
+
+
+def terms_reviewed(table) -> bool:
+    """
+    Whether someone has said which of a note_nlp table's terms aren't about the
+    patient (its exclusions), or that all of them are
+    """
+    from mapping.models import NlpLinkSettings
+
+    return (
+        table.nlp_exclusions.exists()
+        or NlpLinkSettings.objects.filter(
+            scan_report_table=table, all_terms_apply=True
+        ).exists()
+    )
+
+
+def note_table_ready(scan_report_id: int) -> bool:
+    """Whether a scan report has a note table that will be exported"""
+    from mapping.models import ScanReportTable
+
+    return any(
+        not any(problem["blocking"] for problem in export_problems(note_table))
+        for note_table in ScanReportTable.objects.filter(
+            scan_report_id=scan_report_id, table_role=TableRole.NOTE
+        )
+    )
+
+
+def incomplete_note_tables(scan_report_id: int) -> str | None:
+    """
+    Why a scan report's note and note_nlp tables can't be exported yet, or None if
+    they can. Names what to finish, for the person who asked for the export.
+    """
+    from mapping.models import ScanReportTable
+
+    incomplete, unmapped, no_notes = [], [], []
+    for table in ScanReportTable.objects.filter(
+        scan_report_id=scan_report_id, table_role__in=ROLE_OMOP_TABLE
+    ).order_by("name"):
+        missing = {p["where"] for p in export_problems(table) if p["blocking"]}
+        if missing & {"table", "fields", "terms"}:
+            incomplete.append(table.name)
+        elif "values" in missing:
+            unmapped.append(table.name)
+        elif "notes" in missing:
+            no_notes.append(table.name)
+
+    if incomplete:
+        return f"Some required fields are incomplete in {', '.join(incomplete)}."
+    if unmapped:
+        return f"Map the term codes to concepts in {', '.join(unmapped)}."
+    if no_notes:
+        return f"Add the Note table that {', '.join(no_notes)} belongs to."
+    return None
+
+
+def _too_long(table) -> list[dict]:
+    """
+    Copied columns with scanned values longer than their OMOP field can hold.
+    The scan report may not have every value, so this can miss some.
+    """
+    from django.db.models import Max
+    from django.db.models.functions import Length
+    from mapping.models import ScanReportValue
+
+    limits = {
+        name: spec.max_length
+        for name, spec in allowed_fields(table.table_role).items()
+        if spec.max_length
+    }
+    copied = [
+        mapping
+        for mapping in table.field_mappings.select_related("omop_field", "source_field")
+        if mapping.source_field_id and mapping.omop_field.field in limits
+    ]
+    longest = dict(
+        ScanReportValue.objects.filter(
+            scan_report_field__in=[mapping.source_field_id for mapping in copied]
+        )
+        .order_by()
+        .values("scan_report_field")
+        .annotate(longest=Max(Length("value")))
+        .values_list("scan_report_field", "longest")
+    )
+    return [
+        {
+            "message": f"{mapping.source_field.name} has values longer than "
+            f"{mapping.omop_field.field} can hold: up to "
+            f"{longest[mapping.source_field_id]} characters, and the limit is "
+            f"{limits[mapping.omop_field.field]}. Shorten them in the source data, or "
+            "they may not load into your OMOP database.",
+            "where": "fields",
+            "blocking": False,
+        }
+        for mapping in copied
+        if longest.get(mapping.source_field_id, 0) > limits[mapping.omop_field.field]
+    ]

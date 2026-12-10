@@ -4,6 +4,7 @@ import {
   getScanReportPermissions,
   getScanReportTable,
   getTableFieldMappings,
+  getTableNlpSettings,
 } from "@/api/scanreports";
 import { getAllVocabularies } from "@/api/vocabularies";
 import { isNoteRole } from "@/constants/note-fields";
@@ -53,14 +54,16 @@ export default async function ScanReportsField(props: ScanReportsFieldProps) {
 
   // Note and note_nlp tables are mapped by what each column is used for
   if (isNoteRole(table.table_role)) {
-    const [fieldMappings, vocabularies] = await Promise.all([
+    const isNlp = table.table_role === "note_nlp";
+    const [fieldMappings, vocabularies, nlpSettings] = await Promise.all([
       getTableFieldMappings(id, tableId),
-      table.table_role === "note_nlp" ? getAllVocabularies() : [],
+      isNlp ? getAllVocabularies() : [],
+      isNlp ? getTableNlpSettings(id, tableId) : null,
     ]);
     return (
       <div>
         {breadcrumbs}
-        {fieldMappings ? (
+        {fieldMappings && (nlpSettings || !isNlp) ? (
           <NoteTableView
             scanReportId={id}
             table={table}
@@ -69,6 +72,7 @@ export default async function ScanReportsField(props: ScanReportsFieldProps) {
             count={scanReportsFields.count}
             defaultPageSize={defaultPageSize}
             fieldMappings={fieldMappings}
+            nlpSettings={nlpSettings}
             vocabularies={vocabularies}
             canEdit={canEdit}
           />

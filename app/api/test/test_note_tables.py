@@ -8,6 +8,8 @@ _get_omop_field cache around the class, for the reasons given on
 test_views.TestPersonConceptValidation.
 """
 
+from unittest import mock
+
 from api.serializers import (
     ScanReportTableEditSerializer,
     ScanReportTableListSerializerV2,
@@ -110,6 +112,15 @@ def _concept(concept_id, name, domain_id):
     )
 
 
+def _add_vocabulary():
+    Vocabulary.objects.create(
+        vocabulary_id="SNOMED",
+        vocabulary_name="SNOMED CT",
+        vocabulary_reference="",
+        vocabulary_concept_id=44819097,
+    )
+
+
 def _use(table, omop_field, column, **how):
     """Use a note / note_nlp table's column for an OMOP field"""
     return ScanReportTableFieldMapping.objects.create(
@@ -167,6 +178,7 @@ class NoteTablesTestBase(TestCase):
         cls.nlp_code = _field(cls.nlp, "snomed_code")
         cls.nlp_note_ref = _field(cls.nlp, "note_ref")
         cls.nlp_term = _field(cls.nlp, "term")
+        cls.nlp_processed = _field(cls.nlp, "processed_on")
         cls.nlp.person_id, cls.nlp.date_event = cls.nlp_person, cls.nlp_date
         cls.nlp.save()
 
@@ -210,10 +222,11 @@ class TestNoteNlpRules(NoteTablesTestBase):
     def test_concept_makes_note_nlp_and_domain_rules(self):
         rules = self._rules(save_mapping_rules(self._value_concept(self.condition)))
 
-        code, date = self.nlp_code.id, self.nlp_date.id
+        code = self.nlp_code.id
         self.assertEqual(rules[("note_nlp", "note_nlp_concept_id")], code)
         self.assertEqual(rules[("note_nlp", "note_nlp_source_concept_id")], code)
-        self.assertEqual(rules[("note_nlp", "nlp_datetime")], date)
+        # When the NLP system ran is a field mapping, not the note's date
+        self.assertNotIn(("note_nlp", "nlp_datetime"), rules)
         self.assertNotIn(("note_nlp", "person_id"), rules)
         # ...and the derived condition, as on any table
         self.assertEqual(rules[("condition_occurrence", "condition_concept_id")], code)
@@ -229,7 +242,6 @@ class TestNoteNlpRules(NoteTablesTestBase):
             {
                 ("note_nlp", "note_nlp_concept_id"),
                 ("note_nlp", "note_nlp_source_concept_id"),
-                ("note_nlp", "nlp_datetime"),
             },
         )
 
@@ -249,8 +261,34 @@ class TestNoteNlpRules(NoteTablesTestBase):
             MappingRule.objects.filter(
                 omop_field__table__table="note_nlp", concept__concept=self.qualifier
             ).count(),
-            3,
+            2,
         )
+
+    def test_term_codes_are_not_results(self):
+        # On other tables a measurement's value is copied to value_as_number; here
+        # the value is the term's own code
+        measurement = _concept(920004, "Blood pressure", "Measurement")
+        self.nlp_code.type_column = "INT"
+        self.nlp_code.save()
+        for name in (
+            "measurement_concept_id",
+            "measurement_source_concept_id",
+            "measurement_source_value",
+            "measurement_datetime",
+            "person_id",
+            "value_as_number",
+        ):
+            table, _ = OmopTable.objects.get_or_create(table="measurement")
+            OmopField.objects.get_or_create(table=table, field=name)
+
+        rules = self._rules(save_mapping_rules(self._value_concept(measurement)))
+        self.assertIn(("measurement", "measurement_concept_id"), rules)
+        self.assertNotIn(("measurement", "value_as_number"), rules)
+
+        self.nlp.table_role = TableRole.STANDARD
+        self.nlp.save()
+        rules = self._rules(save_mapping_rules(self._value_concept(measurement, "y")))
+        self.assertIn(("measurement", "value_as_number"), rules)
 
     def test_api_still_rejects_concept_without_domain_table_elsewhere(self):
         standard = ScanReportTable.objects.create(
@@ -475,6 +513,8 @@ class TestTableFieldMappingsApi(NoteTablesTestBase):
                 "concept": False,
                 "values": False,
                 "vocabulary": False,
+                "multiple": False,
+                "date": False,
             },
         )
         self.assertTrue(fields["language_concept_id"]["concept"])
@@ -497,6 +537,7 @@ class TestTableFieldMappingsApi(NoteTablesTestBase):
             [
                 {"omop_field": "note_id", "source_field": self.nlp_note_ref.id},
                 {"omop_field": "lexical_variant", "source_field": self.nlp_term.id},
+                {"omop_field": "nlp_datetime", "source_field": self.nlp_processed.id},
                 {"omop_field": "nlp_system", "constant_value": "MedCAT 1.12"},
                 {
                     "omop_field": "note_nlp_concept_id",
@@ -634,18 +675,42 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
         problems = self._field_mappings(self.notes)["export_problems"]
         self.assertEqual(
             [problem["where"] for problem in problems],
-            ["table", "table", "fields", "fields"],
+            ["table", "table", "fields", "fields", "table"],
         )
+        # A type concept is worth setting, but the notes are exported without it
+        self.assertEqual(
+            [problem["blocking"] for problem in problems], [True] * 4 + [False]
+        )
+        self.assertIn("type concept", problems[4]["message"])
         self.assertIn("Person ID", problems[0]["message"])
         self.assertIn("Date Event", problems[1]["message"])
         self.assertIn("note_id", problems[2]["message"])
         self.assertIn("note_text", problems[3]["message"])
 
-    def test_note_table_ready(self):
+    def _complete_notes(self):
         self._map_notes()
         self.notes.person_id = _field(self.notes, "person_id", "INT")
         self.notes.date_event = _field(self.notes, "note_date")
+        self.notes.type_concept = _concept(32831, "EHR note", "Type Concept")
         self.notes.save()
+
+    def _put_nlp_settings(self, body):
+        response = self.client.put(
+            f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.nlp.id}/nlp-settings/",
+            body,
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def _complete_nlp(self):
+        """Everything a Note NLP table needs other than its field mappings"""
+        self._complete_notes()
+        self.nlp.type_concept = _concept(32858, "NLP", "Type Concept")
+        self.nlp.save()
+        self._put_nlp_settings({"all_terms_apply": True})
+
+    def test_note_table_ready(self):
+        self._complete_notes()
         self.assertEqual(self._field_mappings(self.notes)["export_problems"], [])
 
     def _map_nlp(self, term):
@@ -654,6 +719,7 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
             [
                 {"omop_field": "note_id", "source_field": self.nlp_note_ref.id},
                 {"omop_field": "lexical_variant", "source_field": self.nlp_term.id},
+                {"omop_field": "nlp_datetime", "source_field": self.nlp_processed.id},
                 {
                     "omop_field": "note_nlp_concept_id",
                     "source_field": self.nlp_code.id,
@@ -672,9 +738,121 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
             format="json",
         )  # refused: required fields missing
         problems = self._field_mappings(self.nlp)["export_problems"]
-        self.assertEqual([problem["where"] for problem in problems], ["fields"] * 3)
+        self.assertEqual(
+            [problem["where"] for problem in problems],
+            ["fields"] * 4 + ["terms", "notes", "table"],
+        )
+
+    def _nlp_problems(self):
+        return {
+            problem["where"]: problem["blocking"]
+            for problem in self._field_mappings(self.nlp)["export_problems"]
+        }
+
+    def test_nlp_table_needs_its_terms_checked(self):
+        self._complete_nlp()
+        self._map_nlp({"map_values": True})
+        self.assertNotIn("terms", self._nlp_problems())
+
+        self._put_nlp_settings({"all_terms_apply": False})
+        self.assertTrue(self._nlp_problems()["terms"])
+
+        negated = _field(self.nlp, "negated")
+        self._put_nlp_settings(
+            {"exclusions": [{"source_field": negated.id, "excluded_values": ["true"]}]}
+        )
+        self.assertNotIn("terms", self._nlp_problems())
+
+    def test_nlp_table_needs_a_note_table(self):
+        self._complete_nlp()
+        self._map_nlp({"map_values": True})
+        self.assertNotIn("notes", self._nlp_problems())
+
+        # The notes aren't exported without a date, so nor are their terms
+        self.notes.date_event = None
+        self.notes.save()
+        self.assertTrue(self._nlp_problems()["notes"])
+
+    @mock.patch("files.views.worker_service.trigger_rules_export")
+    @mock.patch("files.views.scan_report_has_person_mapping", return_value=True)
+    def test_json_v2_needs_finished_note_tables(self, _, mock_trigger):
+        def request(file_type):
+            return self.client.post(
+                f"/api/v2/scanreports/{self.scan_report.id}/rules/downloads/",
+                {"scan_report_id": self.scan_report.id, "file_type": file_type},
+                format="json",
+            )
+
+        response = request("application/json_v2")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json()["error"],
+            "Some required fields are incomplete in nlp.csv, notes.csv.",
+        )
+        mock_trigger.assert_not_called()
+        # The other formats have no notes
+        self.assertEqual(request("text/csv").status_code, 202)
+
+        self._complete_nlp()
+        self._map_nlp({"map_values": True})
+        self.assertEqual(
+            request("application/json_v2").json()["error"],
+            "Map the term codes to concepts in nlp.csv.",
+        )
+        _add_vocabulary()
+        self._map_nlp({"vocabulary_id": "SNOMED"})
+        self.assertEqual(request("application/json_v2").status_code, 202)
+
+        self.notes.table_role = TableRole.STANDARD
+        self.notes.save()
+        self.assertEqual(
+            request("application/json_v2").json()["error"],
+            "Add the Note table that nlp.csv belongs to.",
+        )
+
+    @mock.patch("api.views.worker_service.trigger_auto_mapping")
+    def test_tables_need_person_id_and_date_event_to_be_saved(self, mock_trigger):
+        url = f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.notes.id}/"
+        person, date = _field(self.notes, "p"), _field(self.notes, "d")
+        for body in (
+            {"table_role": "standard"},
+            {"person_id": person.id},
+            {"person_id": person.id, "date_event": None},
+        ):
+            with self.subTest(body):
+                response = self.client.patch(url, body, format="json")
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(
+                    response.json()["detail"], "Some required fields are incomplete."
+                )
+        self.notes.refresh_from_db()
+        self.assertEqual(self.notes.table_role, TableRole.NOTE)  # nothing saved
+        mock_trigger.assert_not_called()
+
+        response = self.client.patch(
+            url, {"person_id": person.id, "date_event": date.id}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        mock_trigger.assert_called_once()
+
+    def test_long_values_are_reported(self):
+        self._complete_notes()
+        title = _field(self.notes, "title")
+        _use(self.notes, "note_title", title)
+        ScanReportValue.objects.create(
+            scan_report_field=title, value="x" * 250, frequency=1
+        )
+        self.assertEqual(self._field_mappings(self.notes)["export_problems"], [])
+
+        ScanReportValue.objects.create(
+            scan_report_field=title, value="x" * 251, frequency=1
+        )
+        [problem] = self._field_mappings(self.notes)["export_problems"]
+        self.assertIn("up to 251 characters, and the limit is 250", problem["message"])
+        self.assertFalse(problem["blocking"])
 
     def test_nlp_table_needs_term_concepts(self):
+        self._complete_nlp()
         self._map_nlp({"map_values": True})
         problems = self._field_mappings(self.nlp)["export_problems"]
         self.assertEqual([problem["where"] for problem in problems], ["values"])
@@ -695,6 +873,7 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
         self.assertNotIn("values", [problem["where"] for problem in problems])
 
     def test_nlp_term_codes_from_a_vocabulary(self):
+        self._complete_nlp()
         Vocabulary.objects.create(
             vocabulary_id="SNOMED",
             vocabulary_name="SNOMED CT",
@@ -733,6 +912,7 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
         base = [
             {"omop_field": "note_id", "source_field": self.nlp_note_ref.id},
             {"omop_field": "lexical_variant", "source_field": self.nlp_term.id},
+            {"omop_field": "nlp_datetime", "source_field": self.nlp_processed.id},
         ]
         cases = {
             "unknown vocabulary": {
@@ -853,8 +1033,29 @@ class TestNlpSettingsApi(NoteTablesTestBase):
                 "relationship_concept": None,
                 "reverse_relationship_concept": None,
                 "exclusions": [],
+                "all_terms_apply": False,
             },
         )
+
+    def test_all_terms_apply_or_exclusions(self):
+        both = self._body(all_terms_apply=True)
+        self.assertEqual(self._put(self.nlp, both).status_code, 400)
+
+        # Only what's given changes
+        self.assertEqual(self._put(self.nlp, self._body()).status_code, 200)
+        response = self._put(self.nlp, {"all_terms_apply": True})
+        self.assertEqual(response.status_code, 200, response.content)
+        settings = self.client.get(self._url(self.nlp)).json()
+        self.assertTrue(settings["all_terms_apply"])
+        self.assertEqual(settings["exclusions"], [])
+        self.assertEqual(settings["relationship_concept"]["concept_id"], 920011)
+
+        # Choosing terms to leave out replaces the answer
+        exclusions = self._body()["exclusions"]
+        self._put(self.nlp, {"exclusions": exclusions})
+        settings = self.client.get(self._url(self.nlp)).json()
+        self.assertFalse(settings["all_terms_apply"])
+        self.assertEqual(len(settings["exclusions"]), 2)
 
     def test_put_and_get(self):
         response = self._put(self.nlp, self._body())
@@ -1067,7 +1268,9 @@ class TestValueMappedConceptFields(NoteTablesTestBase):
         )
         fields = {f["omop_field"]: f for f in listed["fields"]}
         self.assertTrue(fields["note_class_concept_id"]["values"])
-        self.assertFalse(fields["note_event_field_concept_id"]["values"])
+        # note_event_id takes an id given in the CDM, so it can't be mapped
+        self.assertNotIn("note_event_id", fields)
+        self.assertNotIn("note_event_field_concept_id", fields)
         self.assertFalse(fields["note_text"]["values"])
 
     def test_value_concepts_fill_the_field_only(self):
@@ -1175,6 +1378,7 @@ class TestColumnUses(NoteTablesTestBase):
         cls.diagnosis = _field(cls.notes, "diagnosis")
         cls.notes.person_id = cls.notes_person
         cls.notes.date_event = _field(cls.notes, "note_date")
+        cls.notes.type_concept = _concept(32831, "EHR note", "Type Concept")
         cls.notes.save()
         cls.negated = _field(cls.nlp, "negated")
 
@@ -1430,6 +1634,40 @@ class TestColumnUses(NoteTablesTestBase):
         self.notes_text.refresh_from_db()
         self.assertFalse(self.notes_text.map_to_concepts)
         self.assertEqual(self.notes.field_mappings.count(), 1)
+
+    def test_several_columns_can_fill_term_modifiers(self):
+        subject = _field(self.nlp, "subject")
+        use = [{"omop_field": "term_modifiers"}]
+        self._put(self.negated, use)
+        response = self._put(subject, use)
+        self.assertEqual(response.status_code, 200, response.content)
+
+        def columns():
+            return sorted(
+                self.nlp.field_mappings.filter(
+                    omop_field__field="term_modifiers"
+                ).values_list("source_field__name", flat=True)
+            )
+
+        self.assertEqual(columns(), ["negated", "subject"])
+        self._put(subject, use)  # again: not doubled
+        self.assertEqual(columns(), ["negated", "subject"])
+        self._put(self.negated, [])
+        self.assertEqual(columns(), ["subject"])
+
+    def test_fixed_nlp_date(self):
+        for value, status in (("2026-11-01", 200), ("01/11/2026", 400), ("x", 400)):
+            with self.subTest(value):
+                response = self._patch_fixed(
+                    self.nlp, [{"omop_field": "nlp_datetime", "constant_value": value}]
+                )
+                self.assertEqual(response.status_code, status, response.content)
+        self.assertEqual(
+            self.nlp.field_mappings.get(
+                omop_field__field="nlp_datetime"
+            ).constant_value,
+            "2026-11-01",
+        )
 
     def test_fixed_values(self):
         self._put(self.notes_text, [{"omop_field": "note_text"}])

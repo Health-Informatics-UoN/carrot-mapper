@@ -28,19 +28,11 @@ export const NOTE_FIELDS: Record<
     },
     encoding_concept_id: {
       label: "Text encoding",
-      help: "The text's character encoding, e.g. UTF-8.",
+      help: "The text's character encoding. 32678 is UTF-8, the usual one.",
     },
     language_concept_id: {
       label: "Language",
-      help: "The language the note is written in.",
-    },
-    note_event_id: {
-      label: "Related event ID",
-      help: "The record of the event the note is about (CDM v5.4).",
-    },
-    note_event_field_concept_id: {
-      label: "Related event field",
-      help: "The field that the related event IDs refer to (CDM v5.4).",
+      help: "The concept of the language the note is written in.",
     },
   },
   note_nlp: {
@@ -55,6 +47,10 @@ export const NOTE_FIELDS: Record<
     lexical_variant: {
       label: "Term text",
       help: "The term as it's written in the note.",
+    },
+    nlp_datetime: {
+      label: "Date processed",
+      help: "When the NLP system ran. Not the note's date, which is Date Event.",
     },
     snippet: {
       label: "Surrounding text",
@@ -72,19 +68,26 @@ export const NOTE_FIELDS: Record<
       label: "Section of the note",
       help: "The section the term was found in.",
     },
-    term_exists: {
-      label: "Term exists",
-      help: "Whether the term is asserted (not negated, hypothetical…).",
-    },
     term_temporal: {
       label: "Term timing",
       help: "When the term applies, e.g. past or present.",
     },
     term_modifiers: {
       label: "Term modifiers",
-      help: "Other modifiers the NLP system found for the term.",
+      help: "What else the NLP system found about the term, e.g. negation or certainty. Can come from several columns.",
     },
   },
+};
+
+// What most people would give a field that's the same for every row
+export const USUAL_FIXED_VALUES: Record<string, string> = {
+  encoding_concept_id: "32678", // UTF-8
+};
+
+// The type concepts of records from each role's tables
+export const USUAL_TYPE_CONCEPTS: Record<NoteRole, string> = {
+  note: "32831", // EHR note
+  note_nlp: "32858", // NLP
 };
 
 export function isNoteRole(role: TableRole): role is NoteRole {
@@ -92,7 +95,5 @@ export function isNoteRole(role: TableRole): role is NoteRole {
 }
 
 export function noteFieldLabel(role: TableRole, omopField: string): string {
-  return (
-    (isNoteRole(role) && NOTE_FIELDS[role][omopField]?.label) || omopField
-  );
+  return (isNoteRole(role) && NOTE_FIELDS[role][omopField]?.label) || omopField;
 }

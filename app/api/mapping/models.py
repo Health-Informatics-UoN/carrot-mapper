@@ -470,7 +470,9 @@ class ScanReportTableFieldMapping(BaseModel):
         app_label = "mapping"
         constraints = [
             UniqueConstraint(
-                fields=["scan_report_table", "omop_field"],
+                # Only term_modifiers takes more than one column; the API checks
+                # the rest (FieldSpec.multiple)
+                fields=["scan_report_table", "omop_field", "source_field"],
                 name="sr_table_field_mapping_unique",
             )
         ]
@@ -516,6 +518,14 @@ class NlpLinkSettings(BaseModel):
         blank=True,
         related_name="+",
         help_text="Relationship from a derived record back to its note_nlp record",
+    )
+    # Set when someone has checked that none need excluding. Without this or any
+    # exclusions the table isn't exported, as negated or family-history terms
+    # would become the patient's conditions.
+    all_terms_apply = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Every term is about the patient, so none are excluded",
     )
 
     class Meta:

@@ -1,15 +1,9 @@
 import Link from "next/link";
 import { TableProperties } from "lucide-react";
+import { Tooltips } from "@/components/core/Tooltips";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { NoteTableExportStatus } from "./NoteTableExportStatus";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const ROLE_LABELS: Record<NoteTableSummary["table_role"], string> = {
   note: "Notes → note",
@@ -19,7 +13,7 @@ const ROLE_LABELS: Record<NoteTableSummary["table_role"], string> = {
 // How one field of a note / note_nlp record is filled, in words
 function describe(mapping: TableFieldMapping): string {
   if (mapping.vocabulary_id) {
-    return `${mapping.vocabulary_id} codes in ${mapping.source_field_name}, each looked up by Carrot Transform`;
+    return `${mapping.vocabulary_id} codes in ${mapping.source_field_name}`;
   }
   if (mapping.map_values) {
     return `concepts mapped to the values of ${mapping.source_field_name}`;
@@ -46,14 +40,13 @@ export function NoteTablesRulesSummary({
   return (
     <Card className="mb-6">
       <CardHeader>
-        <CardTitle className="text-xl">Note tables</CardTitle>
-        <CardDescription>
-          Notes and NLP terms are built from what each table&apos;s columns are
-          used for rather than from mapping rules, so they&apos;re listed here
-          instead of in the rules below. They&apos;re included in the JSON v2
-          download. Concepts mapped on these tables also appear below, as the
-          rules for the records they give.
-        </CardDescription>
+        <div className="flex items-center">
+          <CardTitle className="text-xl">Note tables</CardTitle>
+          <Tooltips
+            content="How each OMOP field is filled from your note tables. To include notes in a download, choose Mapping JSON V2."
+            side="right"
+          />
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {tables.map((table) => (
@@ -61,11 +54,6 @@ export function NoteTablesRulesSummary({
             <div className="flex flex-wrap items-center gap-2">
               <h4 className="font-semibold">{table.name}</h4>
               <Badge variant="outline">{ROLE_LABELS[table.table_role]}</Badge>
-              {table.export_problems.length === 0 ? (
-                <Badge>In the rules</Badge>
-              ) : (
-                <Badge variant="destructive">Needs attention</Badge>
-              )}
               <Link
                 href={`/scanreports/${scanReportId}/tables/${table.id}`}
                 className="ml-auto"
@@ -76,15 +64,13 @@ export function NoteTablesRulesSummary({
                 </Button>
               </Link>
             </div>
-            <NoteTableExportStatus
-              problems={table.export_problems}
-              scanReportId={scanReportId}
-              tableId={table.id}
-            />
             {table.mappings.length > 0 && (
               <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
                 {table.mappings.map((mapping) => (
-                  <div key={mapping.omop_field} className="contents">
+                  <div
+                    key={`${mapping.omop_field}-${mapping.source_field}`}
+                    className="contents"
+                  >
                     <dt className="font-mono">{mapping.omop_field}</dt>
                     <dd className="text-muted-foreground">
                       {describe(mapping)}

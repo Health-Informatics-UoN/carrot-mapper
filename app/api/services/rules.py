@@ -59,7 +59,7 @@ m_date_field_mapper = {
     ],
     "specimen": ["specimen_datetime"],
     "death": ["death_datetime"],
-    "note_nlp": ["nlp_datetime"],
+    "note": ["note_datetime"],
 }
 
 # Fields of a note_nlp record that come from each concept mapped on a note_nlp
@@ -384,25 +384,14 @@ def refresh_field_rules(source_field: ScanReportField) -> None:
 def _get_note_nlp_rules(
     scan_report: ScanReport,
     scan_report_concept: ScanReportConcept,
-    source_table: ScanReportTable,
     source_field: ScanReportField,
 ) -> List[MappingRule]:
     """
     Rules that make a note_nlp record for a concept on a note_nlp table: its
-    date from the table's date_event, and its concept fields from the field the
-    concept is mapped on. note_nlp has no person_id.
+    concept fields, from the field the concept is mapped on. Its other fields,
+    including the date the NLP system ran, come from the table's field mappings.
     """
     rules = []
-    for date_field in m_date_field_mapper["note_nlp"]:
-        rule, _ = MappingRule.objects.update_or_create(
-            scan_report=scan_report,
-            omop_field=_get_omop_field(date_field, "note_nlp"),
-            source_field=source_table.date_event,
-            concept=scan_report_concept,
-            approved=True,
-        )
-        rules.append(rule)
-
     for concept_field in NOTE_NLP_CONCEPT_FIELDS:
         rule, _ = MappingRule.objects.update_or_create(
             scan_report=scan_report,
@@ -514,6 +503,8 @@ def save_mapping_rules(
         return [rule]
 
     type_column = source_field.type_column.lower()
+    # A term's code isn't a result, so it isn't copied to value_as_number / _string
+    holds_results = source_table.table_role != TableRole.NOTE_NLP
     domain = concept.domain_id.lower()
 
     # Convert "spec anatomic site" to "anatomic_site" to match the name in OMOP CDM
@@ -529,9 +520,7 @@ def save_mapping_rules(
     # or not its domain has a destination table of its own
     rules = []
     if source_table.table_role == TableRole.NOTE_NLP:
-        rules += _get_note_nlp_rules(
-            scan_report, scan_report_concept, source_table, source_field
-        )
+        rules += _get_note_nlp_rules(scan_report, scan_report_concept, source_field)
 
     # start looking up what table we're looking at, unless the caller already did
     if destination_table is None:
@@ -555,7 +544,7 @@ def save_mapping_rules(
 
     # In case of domain = "meas value", this rule will not be generated.
     # And because of the conversion of domain in the line after "rules.append(rule_domain_value_as_concept_id)", this block needs to be upfront
-    if domain == "measurement":
+    if domain == "measurement" and holds_results:
         # create/update a model for the domain value_as_number
         rule_domain_value_as_number, created = MappingRule.objects.update_or_create(
             scan_report=scan_report,
@@ -624,13 +613,17 @@ def save_mapping_rules(
 
     # When the concept has the domain "Observation", one more mapping rule to the OMOP field
     # "value_as_number"/"value_as_string" will be added based on the field's datatype
-    if domain == "observation" and (
-        type_column == "int"
-        or type_column == "real"
-        or type_column == "float"
-        or type_column == "tinyint"
-        or type_column == "smallint"
-        or type_column == "bigint"
+    if (
+        holds_results
+        and domain == "observation"
+        and (
+            type_column == "int"
+            or type_column == "real"
+            or type_column == "float"
+            or type_column == "tinyint"
+            or type_column == "smallint"
+            or type_column == "bigint"
+        )
     ):
         # create/update a model for the domain value_as_number
         #  - for this destination_field and source_field
@@ -644,8 +637,10 @@ def save_mapping_rules(
         )
         rules.append(rule_domain_value_as_number)
 
-    if domain == "observation" and (
-        type_column == "varchar" or type_column == "nvarchar"
+    if (
+        holds_results
+        and domain == "observation"
+        and (type_column == "varchar" or type_column == "nvarchar")
     ):
         # create/update a model for the domain value_as_string
         rule_domain_value_as_string, created = MappingRule.objects.update_or_create(

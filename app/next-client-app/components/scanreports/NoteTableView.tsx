@@ -8,14 +8,17 @@ import AddConceptV3 from "@/components/concepts/AddConceptV3";
 import { ConceptDataFilter } from "@/components/concepts/ConceptDataFilter";
 import { ConceptDataTableV3 } from "@/components/concepts/ConceptDataTableV3";
 import { ConceptTagsV3 } from "@/components/concepts/ConceptTagsV3";
+import { Tooltips } from "@/components/core/Tooltips";
 import CopyButton from "@/components/core/CopyButton";
 import { DataTableColumnHeader } from "@/components/data-table/DataTableColumnHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NOTE_ROLE_LABELS } from "@/constants/note-fields";
+import { RequiredIndicator } from "@/components/ui/required-indicator";
+import { NOTE_ROLE_LABELS, noteFieldLabel } from "@/constants/note-fields";
 import { ColumnUseMenu } from "./ColumnUseMenu";
 import { EditButton } from "./EditButton";
-import { NoteTableExportStatus } from "./NoteTableExportStatus";
+import { FixedValues } from "./FixedValues";
+import { PatientTermsCard } from "./PatientTermsCard";
 
 type NoteRow = ScanReportFieldV3 & { use?: NoteTableColumn };
 
@@ -31,6 +34,7 @@ export function NoteTableView({
   count,
   defaultPageSize,
   fieldMappings,
+  nlpSettings,
   vocabularies,
   canEdit,
 }: {
@@ -41,12 +45,32 @@ export function NoteTableView({
   count: number;
   defaultPageSize: 10 | 20 | 30 | 40 | 50;
   fieldMappings: TableFieldMappings;
+  nlpSettings: NlpSettings | null; // note_nlp tables only
   vocabularies: Vocabulary[];
   canEdit: boolean;
 }) {
   const byId = new Map(
     fieldMappings.columns.map((column) => [column.id, column]),
   );
+
+  const needed = fieldMappings.fields
+    .filter((field) => field.required)
+    .map((field) => noteFieldLabel(role, field.omop_field));
+  // Required and not set: shown until they are, like any form's required fields
+  const missing = [
+    ...(table.person_id ? [] : [SETTING_LABELS.person_id]),
+    ...(table.date_event ? [] : [SETTING_LABELS.date_event]),
+    ...fieldMappings.fields
+      .filter(
+        (field) =>
+          field.required &&
+          !fieldMappings.mappings.some(
+            (mapping) => mapping.omop_field === field.omop_field,
+          ),
+      )
+      .map((field) => noteFieldLabel(role, field.omop_field)),
+  ];
+  const usedForHelp = `What each column holds. Every ${NOTE_ROLE_LABELS[role]} needs: ${needed.join(", ")}.`;
 
   const columns = (
     tableId: string,
@@ -70,7 +94,9 @@ export function NoteTableView({
         return (
           <div className="flex items-center gap-1">
             {linked ? (
-              <Link href={`/scanreports/${srId}/tables/${tableId}/fields/${id}`}>
+              <Link
+                href={`/scanreports/${srId}/tables/${tableId}/fields/${id}`}
+              >
                 <Button variant="link" className="font-bold">
                   {name}
                 </Button>
@@ -117,7 +143,10 @@ export function NoteTableView({
     {
       id: "Used for",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Used for" />
+        <div className="flex items-center">
+          <DataTableColumnHeader column={column} title="Used for" />
+          <Tooltips content={usedForHelp} />
+        </div>
       ),
       enableHiding: false,
       enableSorting: false,
@@ -143,6 +172,17 @@ export function NoteTableView({
                 canEdit={canEditTable}
               />
             )}
+            {nlpSettings?.exclusions
+              .filter((exclusion) => exclusion.source_field === use.id)
+              .map((exclusion) => (
+                <span
+                  key={exclusion.source_field}
+                  className="text-xs text-muted-foreground"
+                >
+                  Terms left out when it&apos;s{" "}
+                  {exclusion.excluded_values.join(", ")}
+                </span>
+              ))}
           </div>
         );
       },
@@ -225,12 +265,37 @@ export function NoteTableView({
           </Link>
         </Button>
       </div>
-      <NoteTableExportStatus
-        problems={fieldMappings.export_problems}
+      {nlpSettings && (
+        <PatientTermsCard
+          scanReportId={scanReportId}
+          tableId={table.id.toString()}
+          columns={fieldMappings.columns}
+          settings={nlpSettings}
+          canEdit={canEdit}
+        />
+      )}
+      <FixedValues
         scanReportId={scanReportId}
-        tableId={table.id}
-        shownOn="table"
+        tableId={table.id.toString()}
+        role={role}
+        fieldMappings={fieldMappings}
+        canEdit={canEdit}
       />
+      {missing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span className="flex items-center text-muted-foreground">
+            Required
+            <Tooltips
+              content={`Choose the column for each one under Used for.${role === "note_nlp" ? " If every row was processed on the same date, you can add Date processed as a fixed value." : ""} Person ID and Date Event are in Configure Table.`}
+            />
+          </span>
+          {missing.map((name) => (
+            <span key={name} className="font-medium">
+              {name} <RequiredIndicator />
+            </span>
+          ))}
+        </div>
+      )}
       <ConceptDataTableV3<NoteRow>
         count={count}
         canEdit={canEdit}
@@ -305,7 +370,7 @@ function ConceptStatus({
     <>
       <span className={muted}>
         {vocabulary
-          ? `${vocabulary} codes, looked up by Carrot Transform` +
+          ? `${vocabulary} codes, looked up automatically` +
             (column.values_mapped
               ? `. ${column.values_mapped} mapped by hand instead`
               : "")

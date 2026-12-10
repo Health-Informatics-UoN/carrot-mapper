@@ -16,6 +16,7 @@ import {
   FormDescription,
 } from "@/components/ui/form";
 import { FormikSelect } from "../form-components/FormikSelect";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "../ui/checkbox";
 import { enableReuseTriggerOption, typeConceptFilter } from "@/constants";
@@ -27,7 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { isNoteRole } from "@/constants/note-fields";
+import { RequiredIndicator } from "@/components/ui/required-indicator";
+import { USUAL_TYPE_CONCEPTS, isNoteRole } from "@/constants/note-fields";
 import { ConceptIdInput } from "./ConceptIdInput";
 
 interface FormData {
@@ -90,7 +92,34 @@ export function ScanReportTableUpdateForm({
   const initialPersonId = FormDataFilter<ScanReportField>(personId);
   const initialDateEvent = FormDataFilter<ScanReportField>(dateEvent);
 
+  const initialTypeConcept = scanreportTable.type_concept?.toString() ?? "";
+
+  const [suggestion, setSuggestion] = useState("");
+
+  // Fills in a note role's usual type concept if none is set and the vocabulary
+  // has it, and takes it out again if the role changes before saving
+  const suggestTypeConcept = async (
+    role: TableRole,
+    current: string,
+    setFieldValue: (field: string, value: string) => void,
+  ) => {
+    const suggested = Object.values(USUAL_TYPE_CONCEPTS).includes(current);
+    if (current && (!suggested || current === initialTypeConcept)) {
+      return;
+    }
+    const usual = isNoteRole(role) ? USUAL_TYPE_CONCEPTS[role] : "";
+    const found =
+      usual && (await lookupConcept(Number(usual), typeConceptFilter));
+    setFieldValue("typeConcept", found ? usual : "");
+    setSuggestion(found ? usual : "");
+  };
+
   const handleSubmit = async (data: FormData) => {
+    if (!data.personId || !data.dateEvent) {
+      toast.error("Some required fields are incomplete");
+      return;
+    }
+
     // Checked here as well as in the input, which may not have finished (or
     // started) its own lookup when the form is submitted
     if (data.typeConcept) {
@@ -106,8 +135,8 @@ export function ScanReportTableUpdateForm({
     }
 
     const submittingData = {
-      person_id: data.personId !== 0 ? data.personId : null,
-      date_event: data.dateEvent !== 0 ? data.dateEvent : null,
+      person_id: data.personId,
+      date_event: data.dateEvent,
       trigger_reuse: data.triggerReuse,
       table_role: data.tableRole,
       type_concept: data.typeConcept ? Number(data.typeConcept) : null,
@@ -142,7 +171,7 @@ export function ScanReportTableUpdateForm({
         personId: initialPersonId[0].value,
         triggerReuse: scanreportTable.trigger_reuse,
         tableRole: scanreportTable.table_role,
-        typeConcept: scanreportTable.type_concept?.toString() ?? "",
+        typeConcept: initialTypeConcept,
       }}
       onSubmit={handleSubmit}
     >
@@ -150,7 +179,9 @@ export function ScanReportTableUpdateForm({
         <form className="w-full max-w-2xl" onSubmit={handleSubmit}>
           <div className="flex flex-col gap-5">
             <FormItem>
-              <FormLabel>Person ID</FormLabel>
+              <FormLabel>
+                Person ID <RequiredIndicator />
+              </FormLabel>
               <FormDescription>
                 Every CDM object must contain at least one person ID.
               </FormDescription>
@@ -166,9 +197,15 @@ export function ScanReportTableUpdateForm({
             </FormItem>
 
             <FormItem>
-              <FormLabel>Date Event</FormLabel>
+              <FormLabel>
+                Date Event <RequiredIndicator />
+              </FormLabel>
               <FormDescription>
-                Every CDM object must contain at least one date_event.
+                {values.tableRole === "note_nlp"
+                  ? "The date of the note each term was found in. Records derived from the terms, such as conditions, get this date."
+                  : values.tableRole === "note"
+                    ? "The date of each note."
+                    : "Every CDM object must contain at least one date_event."}
               </FormDescription>
               <FormControl>
                 <FormikSelect
@@ -189,7 +226,10 @@ export function ScanReportTableUpdateForm({
               <FormControl>
                 <Select
                   value={values.tableRole}
-                  onValueChange={(role) => setFieldValue("tableRole", role)}
+                  onValueChange={(role: TableRole) => {
+                    setFieldValue("tableRole", role);
+                    suggestTypeConcept(role, values.typeConcept, setFieldValue);
+                  }}
                   disabled={!canUpdate}
                 >
                   <SelectTrigger id="tableRole" className="max-w-xs">
@@ -223,13 +263,20 @@ export function ScanReportTableUpdateForm({
               <FormDescription>
                 Optional. Records the provenance of every record built from this
                 table in its *_type_concept_id field, e.g. 32858 (NLP) for a
-                Note NLP table or 32817 (EHR). Check the ID in your vocabulary.
+                Note NLP table, 32831 (EHR note) or 32817 (EHR). Check the ID in
+                your vocabulary.
               </FormDescription>
               <FormControl>
                 <ConceptIdInput
+                  // Remounted for a suggested value, so it's looked up
+                  key={suggestion}
                   id="typeConcept"
                   value={values.typeConcept}
-                  initialName={typeConceptName}
+                  initialName={
+                    values.typeConcept === initialTypeConcept
+                      ? typeConceptName
+                      : null
+                  }
                   filter={typeConceptFilter}
                   onChange={(value) => setFieldValue("typeConcept", value)}
                   disabled={!canUpdate}

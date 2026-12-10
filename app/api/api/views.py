@@ -901,6 +901,8 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
                 "concept": spec.concept,
                 "values": spec.values,
                 "vocabulary": spec.vocabulary,
+                "multiple": spec.multiple,
+                "date": spec.date,
             }
             for name, spec in allowed_fields(table.table_role).items()
         ]
@@ -931,7 +933,12 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
             return None, _bad_request(
                 validation_error_detail(serializer.errors), errors=serializer.errors
             )
-        names = [item["omop_field"].field for item in serializer.validated_data]
+        specs = allowed_fields(table.table_role)
+        names = [
+            item["omop_field"].field
+            for item in serializer.validated_data
+            if not specs[item["omop_field"].field].multiple
+        ]
         duplicated = sorted({name for name in names if names.count(name) > 1})
         if duplicated:
             return None, _bad_request(
@@ -1071,10 +1078,17 @@ class ScanReportColumnUsesV2(ScanReportTableFieldMappingsV2):
             return _bad_request(validation_error_detail(serializer.errors))
         uses = serializer.validated_data["uses"]
 
+        specs = allowed_fields(table.table_role)
+        # A field has one source, unless several columns can fill it together
+        taken = [
+            use["omop_field"]
+            for use in uses
+            if not specs[use["omop_field"].field].multiple
+        ]
+
         def replace():
             table.field_mappings.filter(
-                Q(source_field=column)
-                | Q(omop_field__in=[use["omop_field"] for use in uses])
+                Q(source_field=column) | Q(omop_field__in=taken)
             ).delete()
             ScanReportTableFieldMapping.objects.bulk_create(
                 ScanReportTableFieldMapping(scan_report_table=table, **use)
@@ -1138,10 +1152,13 @@ class ScanReportTableNlpSettingsV2(ScanReportPermissionMixin, GenericAPIView):
     - GET: {"source_domain_concept", "relationship_concept",
       "reverse_relationship_concept" (each {"concept_id", "concept_name"} or
       null), "exclusions": [{"source_field", "source_field_name",
-      "excluded_values"}]}.
-    - PUT: replace them. Body: the concepts as concept ids (all three, or all
-      null), and "exclusions": [{"source_field": <field id>,
-      "excluded_values": [...]}].
+      "excluded_values"}], "all_terms_apply": whether someone has checked that
+      no terms need excluding}.
+    - PUT: change them. Body: the concepts as concept ids (all three, or all
+      null), "exclusions": [{"source_field": <field id>,
+      "excluded_values": [...]}], and "all_terms_apply": <bool>. Anything left
+      out stays as it is. The table is only exported once it has exclusions or
+      all_terms_apply is true.
 
     Saving doesn't re-run auto-mapping: these settings only affect the rules
     export.
@@ -1294,6 +1311,20 @@ class ScanReportTableDetailV2(
                 {
                     **serializer.errors,
                     "detail": validation_error_detail(serializer.errors),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Auto-mapping needs both, so they can't be left or made empty
+        missing = [
+            name
+            for name in ("person_id", "date_event")
+            if serializer.validated_data.get(name, getattr(instance, name)) is None
+        ]
+        if missing:
+            return Response(
+                {
+                    **{name: ["This field is required."] for name in missing},
+                    "detail": "Some required fields are incomplete.",
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
