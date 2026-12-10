@@ -1,19 +1,8 @@
 "use client";
 
-import { signIn, signOut } from "next-auth/react";
-import { Button } from "@/components/ui/button";
+import { signOut } from "next-auth/react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
-import { LogIn, LogOut } from "lucide-react";
-
-export const LoginButton = () => {
-  return (
-    <Button variant={"ghost"} onClick={() => signIn()}>
-      <LogIn className="icon-sm mr-2" />
-      Sign in
-    </Button>
-  );
-};
+import { LogOut } from "lucide-react";
 
 export const LogoutMenuItem = () => {
   return (

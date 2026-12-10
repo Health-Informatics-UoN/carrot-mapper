@@ -3,7 +3,7 @@
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, Eye, EyeOff } from "lucide-react";
+import { CircleAlert, Eye, EyeOff, LogIn } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export default function SignIn() {
     <div className="flex flex-1 items-start justify-center pt-20">
       <div className="w-full max-w-md p-8 space-y-6 rounded-xl border bg-card text-card-foreground shadow-sm">
         <div className="flex items-center justify-center">
-          <h1 className="text-2xl font-semibold">Sign In</h1>
+          <h1 className="text-2xl font-semibold">Welcome back!</h1>
         </div>
 
         {error && (
@@ -86,7 +86,7 @@ export default function SignIn() {
             </div>
           </div>
           <Button type="submit" className="w-full">
-            Sign In
+            Login <LogIn className="icon-sm size-4" />
           </Button>
         </form>
       </div>
