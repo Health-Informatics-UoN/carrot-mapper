@@ -105,7 +105,7 @@ export function ConceptIdInput({
           (filter
             ? "No matching Type concept with this ID"
             : "No concept with this ID")}
-        {status === "idle" && name && `Found: ${name}`}
+        {status === "idle" && name && `Chosen Type Concept: ${name}`}
       </span>
     </div>
   );
