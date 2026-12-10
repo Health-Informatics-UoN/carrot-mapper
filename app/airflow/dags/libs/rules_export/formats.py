@@ -17,6 +17,8 @@ from collections.abc import Hashable, Iterable, Mapping
 from datetime import date
 from typing import Any
 
+from libs.rules_export.helpers import clean_name, parse_constant
+
 Row = Mapping[str, Any]
 
 CSV_HEADERS = [
@@ -104,8 +106,8 @@ def rules_to_json_v1(rules: Iterable[Row], metadata: Mapping[str, Any]) -> str:
         dest_table = row["dest_table"]
         concept_key = f"{row['concept_name']} {row['sr_concept_id']}"
         dest_field = row["dest_field"]
-        source_table = row["source_table"].replace("\ufeff", "")
-        source_field = row["source_field"].replace("\ufeff", "")
+        source_table = clean_name(row["source_table"])
+        source_field = clean_name(row["source_field"])
 
         # Prepare the term_mapping value
         # will solve #1006 here (fields end with source_concept_id and concept_id will have different values),
@@ -164,7 +166,7 @@ def rules_to_json_v2(
         for source_table, source_table_group in _sorted_groups(
             dest_table_group, "source_table"
         ):
-            source_table_clean = str(source_table).replace("\ufeff", "")
+            source_table_clean = clean_name(source_table)
             result[dest_table_str][source_table_clean] = {}
 
             person_id_mappings = {}
@@ -174,7 +176,7 @@ def rules_to_json_v2(
             for source_field, source_field_group in _sorted_groups(
                 source_table_group, "source_field"
             ):
-                source_field_clean = str(source_field).replace("\ufeff", "")
+                source_field_clean = clean_name(source_field)
                 # unique OMOP fields, in the order they first appear
                 dest_fields = list(
                     dict.fromkeys(
@@ -312,15 +314,6 @@ NOTE_TABLE = "note"
 NOTE_KEY_FIELD = "note_id"
 
 
-def _clean(name: Any) -> str:
-    return str(name).replace("\ufeff", "")
-
-
-def _constant(omop_field: str, value: str) -> int | str:
-    """Concept id fields are exported as numbers, everything else as text"""
-    return int(value) if omop_field.endswith("_concept_id") else value
-
-
 def add_table_level_mappings(
     result: dict[str, Any],
     tables: Iterable[Row],
@@ -349,7 +342,7 @@ def add_table_level_mappings(
         mappings_by_table.setdefault(mapping["source_table"], []).append(mapping)
 
     for table in tables:
-        source_table = _clean(table["source_table"])
+        source_table = clean_name(table["source_table"])
         role = table["table_role"]
 
         copies: dict[str, str] = {}
@@ -358,11 +351,13 @@ def add_table_level_mappings(
         for mapping in mappings_by_table.get(table["source_table"], []):
             omop_field = mapping["omop_field"]
             if omop_field == NOTE_KEY_FIELD:
-                note_key = _clean(mapping["source_field"])
+                note_key = clean_name(mapping["source_field"])
             elif mapping["source_field"] is not None:
-                copies[omop_field] = _clean(mapping["source_field"])
+                copies[omop_field] = clean_name(mapping["source_field"])
             else:
-                constants[omop_field] = _constant(omop_field, mapping["constant_value"])
+                constants[omop_field] = parse_constant(
+                    omop_field, mapping["constant_value"]
+                )
 
         if role == "note":
             if not (note_key and table["person_field"] and table["date_field"]):
@@ -374,11 +369,11 @@ def add_table_level_mappings(
                 continue
             result.setdefault(NOTE_TABLE, {})[source_table] = {
                 "person_id_mapping": {
-                    "source_field": _clean(table["person_field"]),
+                    "source_field": clean_name(table["person_field"]),
                     "dest_field": "person_id",
                 },
                 "date_mapping": {
-                    "source_field": _clean(table["date_field"]),
+                    "source_field": clean_name(table["date_field"]),
                     "dest_field": ["note_datetime"],
                 },
                 "record_key": {"source_field": note_key},
