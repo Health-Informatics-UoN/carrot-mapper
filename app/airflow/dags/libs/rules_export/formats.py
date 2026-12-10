@@ -410,10 +410,10 @@ def add_table_level_mappings(
         if rule["term_mapping_value"] is None or rule["concept_id"] is None:
             continue
         lookup = value_mappings_by_table.setdefault(
-            _clean(rule["source_table"]), {}
+            clean_name(rule["source_table"]), {}
         ).setdefault(
             rule["dest_field"],
-            {"source_field": _clean(rule["source_field"]), "values": {}},
+            {"source_field": clean_name(rule["source_field"]), "values": {}},
         )
         lookup["values"].setdefault(
             str(rule["term_mapping_value"]), int(rule["concept_id"])
