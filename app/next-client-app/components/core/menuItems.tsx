@@ -5,6 +5,7 @@ import {
   FolderGit2,
   Folders,
   Library,
+  LogIn,
   LucideIcon,
   Network,
   Upload,
@@ -58,6 +59,11 @@ export const sidebarItems: SidebarItems = {
       label: "GitHub",
       href: "https://github.com/Health-Informatics-UoN/Carrot-Mapper",
       icon: FolderGit2,
+    },
+    {
+      label: "Login",
+      href: "/accounts/login/",
+      icon: LogIn,
     },
   ],
 };
