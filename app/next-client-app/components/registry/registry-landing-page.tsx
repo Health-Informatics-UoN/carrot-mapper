@@ -14,7 +14,7 @@ import {
 } from "@/constants/mapping-registry";
 import type { SearchField } from "@/types/mapping-registry";
 
-export function RegistryLandingPage() {
+export function RegistryLandingPage({ signedIn }: { signedIn: boolean }) {
   const router = useRouter();
   const [field, setField] = useState<SearchField>(
     DEFAULT_SEARCH_FIELD.mappings,
@@ -54,7 +54,7 @@ export function RegistryLandingPage() {
             onQueryChange={setQuery}
           />
         </form>
-        <RegistryLandingActions />
+        <RegistryLandingActions signedIn={signedIn} />
       </div>
       <p className="text-center text-xs text-muted-foreground">
         Published mappings are openly licensed. See the{" "}

@@ -29,6 +29,12 @@ export const enableMappingsRegistryFeatures = env(
   "NEXT_PUBLIC_ENABLE_MAPPINGS_REGISTRY_FEATURES",
 );
 
+// SSSOM file uploads to the Registry; off until the API's upload rate limits
+// and prefix safeguards are in place.
+export const enableRegistrySssomUploads = env(
+  "NEXT_PUBLIC_ENABLE_REGISTRY_SSSOM_UPLOADS",
+);
+
 export const registryContactEmail = env("NEXT_PUBLIC_REGISTRY_CONTACT_EMAIL");
 
 // Re-export MAX_FILE_SIZE_BYTES from config.js
@@ -59,3 +65,6 @@ export const CONCEPT_CREATION_TYPES: Record<
     description: "Matched by exact text to a concept name",
   },
 };
+
+// Limits concept lookups for *_type_concept_id fields to type concepts
+export const typeConceptFilter: ConceptFilter = { domainId: "Type Concept" };

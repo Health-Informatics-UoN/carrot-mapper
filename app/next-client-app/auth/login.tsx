@@ -2,8 +2,9 @@
 
 import { signIn, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { LogIn } from "lucide-react";
+import { LogIn, LogOut } from "lucide-react";
 
 export const LoginButton = () => {
   return (
@@ -14,8 +15,11 @@ export const LoginButton = () => {
   );
 };
 
-export const LogoutButton = () => {
+export const LogoutMenuItem = () => {
   return (
-    <button onClick={() => signOut({ callbackUrl: "/" })}>Sign Out</button>
+    <DropdownMenuItem onSelect={() => signOut({ callbackUrl: "/" })}>
+      <LogOut />
+      Sign Out
+    </DropdownMenuItem>
   );
 };

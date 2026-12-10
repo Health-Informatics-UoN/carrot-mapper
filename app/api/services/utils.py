@@ -1,5 +1,7 @@
 from typing import Any, Dict, List
 
+from mapping.models import ScanReportConcept
+
 
 def remove_BOM(intermediate: List[Dict[str, Any]]):
     """
@@ -108,3 +110,17 @@ def process_four_item_dict(four_item_data):
         ]
 
     return new_data_dictionary
+
+
+def source_concept_id_for(scan_report_concept: ScanReportConcept) -> int:
+    """
+    The concept id to write to a `<domain>_source_concept_id` field.
+
+    This is the source vocabulary concept recorded on the ScanReportConcept
+    (e.g. the SNOMED concept a value's code was looked up as), falling back to
+    the mapped concept when none was recorded, which preserves the previous
+    behaviour for manual mappings and older data.
+    """
+    if scan_report_concept.source_concept_id is not None:
+        return scan_report_concept.source_concept_id
+    return scan_report_concept.concept_id

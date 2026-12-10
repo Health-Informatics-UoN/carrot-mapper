@@ -8,7 +8,7 @@ import { AlertCircle, CloudUpload, ExternalLink, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
   getRegistryPublishVersions,
-  publishScanReportToRegistry,
+  publishCarrotMappingsToRegistry,
   type PublishStatus,
   type PublishToRegistryPayload,
   type RegistryPublishJob,
@@ -17,7 +17,6 @@ import {
 } from "@/api/registry";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,10 +24,10 @@ import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DEFAULT_PUBLISH_LICENSE,
-  REGISTRY_TERMS_PATH,
   REGISTRY_TERMS_VERSION,
 } from "@/constants/mapping-registry";
 import { PublishConsequences } from "./PublishConsequences";
+import { RegistryTermsField } from "./RegistryTermsField";
 import { RegistryOrcidFields } from "./RegistryOrcidFields";
 import { RegistryLicenseField } from "./RegistryLicenseField";
 import { RegistryStatusField } from "./RegistryStatusField";
@@ -149,7 +148,10 @@ export function PublishToRegistryForm({
     };
 
     try {
-      const result = await publishScanReportToRegistry(scanReportId, payload);
+      const result = await publishCarrotMappingsToRegistry(
+        scanReportId,
+        payload,
+      );
 
       // Display the backend error without closing the dialog.
       if (!result.ok) {
@@ -331,54 +333,13 @@ export function PublishToRegistryForm({
               version={publishVersion(versions, values.releaseType)}
             />
 
-            <div className="space-y-2">
-              <div className="flex items-start gap-2">
-                <Checkbox
-                  id="registry-accept-terms"
-                  name="acceptTerms"
-                  checked={values.acceptTerms}
-                  onCheckedChange={(checked) =>
-                    setFieldValue("acceptTerms", checked === true)
-                  }
-                  aria-required="true"
-                  aria-invalid={!!(touched.acceptTerms && errors.acceptTerms)}
-                  aria-describedby={
-                    touched.acceptTerms && errors.acceptTerms
-                      ? "registry-accept-terms-error"
-                      : undefined
-                  }
-                  className="mt-0.5"
-                />
-                <Label
-                  htmlFor="registry-accept-terms"
-                  className="block text-sm leading-snug font-normal"
-                >
-                  I confirm that I have the right to share these mappings under
-                  the selected licence, including any content from licensed
-                  vocabularies. I understand the implications of publishing and
-                  agree to the {/* New tab, so the form isn't lost. */}
-                  <a
-                    href={REGISTRY_TERMS_PATH}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium underline"
-                  >
-                    Registry Terms ↗
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                  . <RequiredIndicator />
-                </Label>
-              </div>
-              {touched.acceptTerms && errors.acceptTerms && (
-                <p
-                  id="registry-accept-terms-error"
-                  role="alert"
-                  className="text-xs text-destructive"
-                >
-                  {errors.acceptTerms}
-                </p>
-              )}
-            </div>
+            <RegistryTermsField
+              accepted={values.acceptTerms}
+              onChange={(value) => setFieldValue("acceptTerms", value)}
+              validationError={
+                touched.acceptTerms ? errors.acceptTerms : undefined
+              }
+            />
           </section>
 
           {/* Cancel and publication actions. */}

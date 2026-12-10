@@ -170,6 +170,7 @@ class ConceptFilterViewSetV2(GenericAPIView, ListModelMixin):
         "concept_id": ["in", "exact"],
         "concept_code": ["in", "exact"],
         "vocabulary_id": ["in", "exact"],
+        "domain_id": ["in", "exact"],
     }
 
     def get(self, request, *args, **kwargs):
