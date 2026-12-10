@@ -45,7 +45,7 @@ export function EditButton({
         {type === "table" ? (
           <Settings className="size-4" />
         ) : (
-          <Pencil className="ml-2 size-4" />
+          <Pencil className="size-4" />
         )}
       </Button>
       {generalStatus == "IN_PROGRESS" && (
