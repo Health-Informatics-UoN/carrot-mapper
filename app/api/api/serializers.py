@@ -839,12 +839,24 @@ class ScanReportTableListSerializerV2(
         return super().validate(data)
 
 
+# The domain of concepts that can fill a *_type_concept_id field
+TYPE_CONCEPT_DOMAIN = "Type Concept"
+
+
 class ScanReportTableEditSerializer(
     DeathTableAliasMixin, DynamicFieldsMixin, serializers.ModelSerializer
 ):
     class Meta:
         model = ScanReportTable
         fields = "__all__"
+
+    def validate_type_concept(self, concept):
+        if concept is not None and concept.domain_id != TYPE_CONCEPT_DOMAIN:
+            raise serializers.ValidationError(
+                f"{concept.concept_id} ({concept.concept_name}) is in the "
+                f"{concept.domain_id} domain, not {TYPE_CONCEPT_DOMAIN}."
+            )
+        return concept
 
     def update(self, instance, validated_data):
         old_role = instance.table_role

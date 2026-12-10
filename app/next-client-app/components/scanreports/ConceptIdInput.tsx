@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lookupConcept } from "@/api/concepts";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 // A concept id input that shows the concept's name once an id is entered,
 // so people can check they typed the concept they meant. Give it a label
@@ -28,7 +29,11 @@ export function ConceptIdInput({
   placeholder?: string;
 }) {
   const [name, setName] = useState<string | null>(initialName ?? null);
-  const [status, setStatus] = useState<"idle" | "loading" | "unknown">("idle");
+  // An id that comes without a name is looked up on mount: it may be one that
+  // was saved but isn't (or is no longer) valid for this field
+  const [status, setStatus] = useState<"idle" | "loading" | "unknown">(
+    value && !initialName ? "loading" : "idle",
+  );
   // Each lookup's number: a reply is only shown if no edit or newer lookup
   // came after it, so a slow reply can't name a different id than the one shown
   const latest = useRef(0);
@@ -49,11 +54,22 @@ export function ConceptIdInput({
     setStatus(concept ? "idle" : "unknown");
   };
 
+  useEffect(() => {
+    if (value && !initialName) {
+      check(value);
+    }
+    // Only for the id the input starts with; later ones are checked on blur
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const unknown = status === "unknown";
+
   return (
     <div className="flex flex-col gap-1">
       <Input
         id={id}
         aria-label={ariaLabel}
+        aria-invalid={unknown}
         inputMode="numeric"
         className="max-w-48"
         value={value}
@@ -66,14 +82,30 @@ export function ConceptIdInput({
           onChange(event.target.value.trim());
         }}
         onBlur={(event) => check(event.target.value.trim())}
+        onKeyDown={(event) => {
+          // Enter submits the form without leaving the input
+          if (event.key === "Enter") {
+            check(event.currentTarget.value.trim());
+          }
+        }}
       />
-      <span className="text-sm text-muted-foreground min-h-5">
+      <span
+        role="status"
+        className={cn(
+          "text-sm min-h-5",
+          unknown
+            ? "text-destructive"
+            : status === "idle" && name
+              ? "text-green-700 dark:text-green-500"
+              : "text-muted-foreground",
+        )}
+      >
         {status === "loading" && "Looking up concept…"}
-        {status === "unknown" &&
+        {unknown &&
           (filter
             ? "No matching concept with this ID"
             : "No concept with this ID")}
-        {status === "idle" && name}
+        {status === "idle" && name && `Found: ${name}`}
       </span>
     </div>
   );

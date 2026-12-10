@@ -1042,7 +1042,15 @@ class ScanReportTableDetailV2(
         instance: ScanReportTable = self.get_object()
         partial = kwargs.pop("partial", True)
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            # `detail` is the one message the client shows
+            return Response(
+                {
+                    **serializer.errors,
+                    "detail": validation_error_detail(serializer.errors),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         self.perform_update(serializer)
 
         # Map the table

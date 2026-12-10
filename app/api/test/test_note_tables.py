@@ -244,6 +244,45 @@ class TestConceptLookupFilters(NoteTablesTestBase):
         )
 
 
+class TestTypeConceptValidation(NoteTablesTestBase):
+    """Only concepts in the Type Concept domain can be a table's type concept."""
+
+    def _edit(self, type_concept):
+        serializer = ScanReportTableEditSerializer(
+            self.notes, data={"type_concept": type_concept}, partial=True
+        )
+        if serializer.is_valid():
+            serializer.save()
+        self.notes.refresh_from_db()
+        return serializer.errors
+
+    def test_type_concept_can_be_set_and_cleared(self):
+        ehr = _concept(32817, "EHR", "Type Concept")
+        self.assertEqual(self._edit(ehr.concept_id), {})
+        self.assertEqual(self.notes.type_concept_id, ehr.concept_id)
+        self.assertEqual(self._edit(None), {})
+        self.assertIsNone(self.notes.type_concept_id)
+
+    def test_concepts_of_other_domains_are_rejected(self):
+        male = _concept(8507, "MALE", "Gender")
+        response = self.client.patch(
+            f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.notes.id}/",
+            {"type_concept": male.concept_id},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        message = "8507 (MALE) is in the Gender domain, not Type Concept."
+        self.assertEqual(
+            response.json(),
+            {"type_concept": [message], "detail": f"type_concept: {message}"},
+        )
+        self.notes.refresh_from_db()
+        self.assertIsNone(self.notes.type_concept_id)
+
+    def test_unknown_concepts_are_rejected(self):
+        self.assertIn("type_concept", self._edit(123))
+
+
 class TestTableFieldMappingsApi(NoteTablesTestBase):
     def _url(self, table):
         return f"/api/v2/scanreports/{self.scan_report.id}/tables/{table.id}/field-mappings/"

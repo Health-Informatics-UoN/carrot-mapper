@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Button } from "../ui/button";
-import { Pencil } from "lucide-react";
+import { Pencil, Settings } from "lucide-react";
 import { Tooltips } from "../core/Tooltips";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +41,12 @@ export function EditButton({
         variant={type === "table" || type === "field" ? "secondary" : "default"}
         disabled={canEdit ? false : true}
       >
-        {type === "table" ? "Edit Table" : type === "field" ? "Edit Field" : ""}
-        <Pencil className="ml-2 size-4" />
+        {type === "table" ? "Configure Table" : type === "field" ? "Edit Field" : ""}
+        {type === "table" ? (
+          <Settings className="ml-2 size-4" />
+        ) : (
+          <Pencil className="ml-2 size-4" />
+        )}
       </Button>
       {generalStatus == "IN_PROGRESS" && (
         <Tooltips content="You can update the table fields after jobs running in this table finished." />
