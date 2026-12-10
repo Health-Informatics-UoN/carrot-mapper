@@ -38,7 +38,6 @@ m_allowed_tables = [
     "device_exposure",
     "specimen",
     "death",
-    "note",
     "note_nlp",
 ]
 
@@ -56,7 +55,6 @@ m_date_field_mapper = {
     ],
     "specimen": ["specimen_datetime"],
     "death": ["death_datetime"],
-    "note": ["note_datetime"],
     "note_nlp": ["nlp_datetime"],
 }
 

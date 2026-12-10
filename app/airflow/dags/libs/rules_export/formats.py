@@ -384,7 +384,7 @@ def add_table_level_mappings(
     exclusions_by_table: dict[Any, dict[str, list[str]]] = {}
     for exclusion in nlp_exclusions:
         exclusions_by_table.setdefault(exclusion["source_table"], {})[
-            _clean(exclusion["source_field"])
+            clean_name(exclusion["source_field"])
         ] = list(exclusion["excluded_values"])
 
     for table in tables:
