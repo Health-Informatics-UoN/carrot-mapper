@@ -50,7 +50,7 @@ export default function SignIn() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
+          <div className="space-y-2 flex flex-col">
             <Label>Username</Label>
             <Input
               type="text"
@@ -60,7 +60,7 @@ export default function SignIn() {
               placeholder="Enter your username"
             />
           </div>
-          <div>
+          <div className="space-y-2 flex flex-col">
             <Label>Password</Label>
             <div className="relative">
               <Input
