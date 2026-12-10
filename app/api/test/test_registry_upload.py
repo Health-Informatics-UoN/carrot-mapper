@@ -207,6 +207,16 @@ class TestValidate(UploadTestBase):
         r = self.validate(sssom(header="not\ta\tvalid\theader", rows=[]))
         self.assertTrue(r.data["valid"], r.data["issues"])
 
+    def test_trailing_tabs_on_metadata_lines_are_ignored(self):
+        # Excel pads each '#' line with empty cells when saving as TSV.
+        lines = sssom().split(b"\n")
+        padded = b"\n".join(
+            line + b"\t\t\t\r" if line.startswith(b"#") else line for line in lines
+        )
+        r = self.validate(padded)
+        self.assertTrue(r.data["valid"], r.data["issues"])
+        self.assertEqual(r.data["set_uri"], "https://example.org/sets/a")
+
     def test_yaml_aliases_are_refused(self):
         content = b"#a: &x [1]\n#b: *x\n" + sssom()
         self.assert_rejected(content, "invalid_metadata")

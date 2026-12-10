@@ -312,10 +312,32 @@ class MappingSetSeriesSerializer(serializers.ModelSerializer):
 
     source_scan_report = serializers.PrimaryKeyRelatedField(read_only=True)
     versions = serializers.SerializerMethodField()
+    can_add_version = serializers.SerializerMethodField(
+        help_text="Whether the caller owns the set, so may add versions to it. "
+        "Registry admins and other versions' publishers may not."
+    )
 
     class Meta:
         model = MappingSetSeries
-        fields = ["id", "set_uri", "source_scan_report", "created_at", "versions"]
+        fields = [
+            "id",
+            "set_uri",
+            "source_scan_report",
+            "created_at",
+            "versions",
+            "can_add_version",
+        ]
+
+    def get_can_add_version(self, obj) -> bool:
+        # The rule the upload check's set_uri_not_owned enforces.
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and user.is_authenticated
+            and obj.publisher_id is not None
+            and obj.publisher_id == user.pk
+        )
 
     def get_versions(self, obj) -> list[dict]:
         # Set by the view: only the versions the caller may see.

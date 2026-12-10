@@ -254,7 +254,9 @@ def _read_metadata(text: str, report: ValidationReport) -> tuple[dict | None, st
     while pos < len(text) and text.startswith("#", pos):
         end = text.find("\n", pos)
         end = len(text) if end == -1 else end + 1
-        lines.append(text[pos + 1 : end].rstrip("\r\n"))
+        # Spreadsheet programs (Excel) save each '#' line as one cell of a
+        # row padded with empty cells, i.e. trailing tabs YAML can't read.
+        lines.append(text[pos + 1 : end].rstrip("\r\n\t"))
         pos = end
         if pos > MAX_METADATA_BYTES:
             report.error(

@@ -431,6 +431,24 @@ class TestMappingSetSeries(RegistryReadTestBase):
             ["3.0.0", "2.0.0", "1.0.0"],
         )
 
+    def test_series_can_add_version_only_for_its_owner(self):
+        series = self.v1.series
+        series.publisher = self.owner
+        series.save()
+        # Admins and a version's publisher may manage it, but only the owner
+        # may add versions (set_uri_not_owned).
+        self.v2.publisher = self.other
+        self.v2.save()
+        path = f"mapping-sets/{series.id}/"
+        self.assertTrue(self.get(path, user=self.owner).data["can_add_version"])
+        self.assertFalse(self.get(path, user=self.other).data["can_add_version"])
+        self.assertFalse(self.get(path, user=self.admin).data["can_add_version"])
+        self.assertFalse(self.get(path).data["can_add_version"])
+
+    def test_series_without_owner_takes_no_versions(self):
+        r = self.get(f"mapping-sets/{self.v1.series_id}/", user=self.owner)
+        self.assertFalse(r.data["can_add_version"])
+
     def test_series_with_only_hidden_versions_is_404(self):
         path = f"mapping-sets/{self.draft.series_id}/"
         self.assertEqual(self.get(path).status_code, 404)
