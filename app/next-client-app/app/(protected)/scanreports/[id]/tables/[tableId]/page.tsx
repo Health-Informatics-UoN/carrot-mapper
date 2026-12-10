@@ -78,8 +78,7 @@ export default async function ScanReportsField(props: ScanReportsFieldProps) {
           />
         ) : (
           <p className="text-sm text-destructive">
-            What this table&apos;s columns are used for couldn&apos;t be loaded.
-            Reload the page to try again.
+            This table couldn&apos;t be loaded. Reload the page to try again.
           </p>
         )}
       </div>

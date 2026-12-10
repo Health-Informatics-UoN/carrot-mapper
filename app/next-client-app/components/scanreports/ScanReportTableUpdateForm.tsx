@@ -341,18 +341,24 @@ function RoleChangeNotice({ from, to }: { from: TableRole; to: TableRole }) {
       <AlertDescription>
         {isNoteRole(from) && (
           <p>
-            Saving clears what this table&apos;s columns are used for, its fixed
-            values
-            {from === "note_nlp" && " and its NLP settings"}.
+            What you chose for each column
+            {from === "note_nlp"
+              ? ", any fixed values and which terms are about the patient "
+              : " and any fixed values "}
+            will be cleared when you save.
           </p>
         )}
         {isNoteRole(to) ? (
           <p>
-            Concepts already mapped on this table are kept, but only count on
-            columns you choose to map to concepts.
+            If you&apos;ve already mapped concepts on this table, they&apos;re
+            kept, but no records are created from them until you choose what
+            their columns are used for. You can do that on the next page.
           </p>
         ) : (
-          <p>Concepts already mapped on this table all count again.</p>
+          <p>
+            If you&apos;ve mapped concepts on this table, records will be
+            created from all of them.
+          </p>
         )}
       </AlertDescription>
     </Alert>
