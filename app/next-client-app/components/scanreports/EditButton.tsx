@@ -41,7 +41,7 @@ export function EditButton({
         variant={type === "table" || type === "field" ? "secondary" : "default"}
         disabled={canEdit ? false : true}
       >
-        {type === "table" ? "Configure Table" : type === "field" ? "Edit Field" : ""}
+        {type === "table" ? "Configure" : type === "field" ? "Edit Field" : ""}
         {type === "table" ? (
           <Settings className="ml-2 size-4" />
         ) : (
