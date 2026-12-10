@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { lookupConcept } from "@/api/concepts";
 import { updateScanReportTable } from "@/api/scanreports";
 import { Save } from "lucide-react";
 import { toast } from "sonner";
@@ -76,6 +77,20 @@ export function ScanReportTableUpdateForm({
   const initialDateEvent = FormDataFilter<ScanReportField>(dateEvent);
 
   const handleSubmit = async (data: FormData) => {
+    // Checked here as well as in the input, which may not have finished (or
+    // started) its own lookup when the form is submitted
+    if (data.typeConcept) {
+      const concept = /^\d+$/.test(data.typeConcept)
+        ? await lookupConcept(Number(data.typeConcept), typeConceptFilter)
+        : null;
+      if (!concept) {
+        toast.error(
+          `Not saved: ${data.typeConcept} wasn't found as a type concept. Enter the ID of a concept in the Type Concept domain, or clear the field.`,
+        );
+        return;
+      }
+    }
+
     const submittingData = {
       person_id: data.personId !== 0 ? data.personId : null,
       date_event: data.dateEvent !== 0 ? data.dateEvent : null,
@@ -83,10 +98,6 @@ export function ScanReportTableUpdateForm({
       table_role: data.tableRole,
       type_concept: data.typeConcept ? Number(data.typeConcept) : null,
     };
-    if (data.typeConcept && !/^\d+$/.test(data.typeConcept)) {
-      toast.error("The type concept must be a concept ID (a number).");
-      return;
-    }
 
     const response = await updateScanReportTable(
       scanreportTable.scan_report,
@@ -112,11 +123,9 @@ export function ScanReportTableUpdateForm({
         tableRole: scanreportTable.table_role,
         typeConcept: scanreportTable.type_concept?.toString() ?? "",
       }}
-      onSubmit={(data) => {
-        handleSubmit(data);
-      }}
+      onSubmit={handleSubmit}
     >
-      {({ handleSubmit, values, setFieldValue }) => (
+      {({ handleSubmit, isSubmitting, values, setFieldValue }) => (
         <form className="w-full max-w-2xl" onSubmit={handleSubmit}>
           <div className="flex flex-col gap-5">
             <FormItem>
@@ -236,7 +245,7 @@ export function ScanReportTableUpdateForm({
             )}
 
             <div className="flex mt-3">
-              <Button type="submit" disabled={!canUpdate}>
+              <Button type="submit" disabled={!canUpdate || isSubmitting}>
                 <Save className="h-4 w-4" />
                 Save
               </Button>
