@@ -19,8 +19,7 @@ import { InfoItem } from "@/components/core/InfoItem";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { MappingStatus } from "@/components/scanreports/MappingStatus";
-import { StatusIcon } from "@/components/core/StatusIcon";
-import { UploadStatusOptions } from "@/constants/scanReportStatus";
+import { LiveUploadStatus } from "@/components/scanreports/LiveUploadStatus";
 import ExportScanReport from "@/components/scanreports/ExportScanReport";
 import { ActionsDownloadMenu } from "./actions-download-menu";
 import { DescriptionPopover } from "@/components/core/DescriptionPopover";
@@ -145,10 +144,14 @@ export default async function ScanReportLayout(
         />
         <div className="py-1 md:py-0 md:px-3 h-5 flex items-center gap-2 text-muted-foreground">
           Upload status:{" "}
-          <StatusIcon
-            statusOptions={UploadStatusOptions}
-            status={scanreport.upload_status || { value: "IN_PROGRESS" }}
-            statusDetails={scanreport.upload_status_details}
+          <LiveUploadStatus
+            key={scanreport.upload_status?.value ?? "none"}
+            initial={{
+              id: scanreport.id,
+              upload_status: scanreport.upload_status,
+              upload_status_details: scanreport.upload_status_details,
+            }}
+            dataset={scanreport.dataset}
           />
         </div>
         <div className="py-1 md:py-0 md:px-3 h-5">
