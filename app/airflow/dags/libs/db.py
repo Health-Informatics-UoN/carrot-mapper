@@ -35,7 +35,11 @@ class ClientSidePostgresHook(PostgresHook):
 
 
 # PostgreSQL connection hook
+# JIT is turned off for the DAGs' connections: every pg_hook.run() opens a new
+# connection, and when the planner's (often temp-table) estimates cross
+# jit_above_cost, each one pays to load LLVM and compile the query - typically
+# more than the whole query then takes to run. It doesn't change any results.
 pg_hook = ClientSidePostgresHook(
     postgres_conn_id="postgres_db_conn",
-    options=f"-c statement_timeout={float(AIRFLOW_DAGRUN_TIMEOUT) * 60 * 1000}ms",
+    options=f"-c statement_timeout={float(AIRFLOW_DAGRUN_TIMEOUT) * 60 * 1000}ms -c jit=off",
 )
