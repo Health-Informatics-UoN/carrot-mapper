@@ -71,6 +71,32 @@ export async function getScanReport(id: string): Promise<ScanReport | null> {
   }
 }
 
+// Most uploads followed at once; a list page shows 30 reports.
+const MAX_UPLOAD_STATUS_IDS = 50;
+
+/**
+ * The upload status of each of the given Scan Reports, for following
+ * uploads in progress. Returns only the status fields, so polling sends the
+ * browser no more than it needs. Reports that couldn't be loaded are left
+ * out.
+ */
+export async function getScanReportUploadStatuses(
+  ids: number[],
+): Promise<ScanReportUploadStatus[]> {
+  const reports = await Promise.all(
+    ids
+      .slice(0, MAX_UPLOAD_STATUS_IDS)
+      .map((id) => getScanReport(String(id))),
+  );
+  return reports
+    .filter((report): report is ScanReport => report !== null)
+    .map(({ id, upload_status, upload_status_details }) => ({
+      id,
+      upload_status,
+      upload_status_details,
+    }));
+}
+
 export async function updateScanReport(
   id: number,
   data: {},

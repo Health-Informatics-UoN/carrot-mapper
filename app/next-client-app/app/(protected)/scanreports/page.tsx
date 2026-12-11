@@ -1,6 +1,5 @@
-import { columns } from "./columns";
 import { getScanReports } from "@/api/scanreports";
-import { DataTable } from "@/components/data-table";
+import { ScanReportsListTable } from "@/components/scanreports/ScanReportsListTable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { objToQuery } from "@/lib/client-utils";
 import { ScanReportsTableFilter } from "@/components/scanreports/ScanReportsTableFilter";
@@ -76,9 +75,8 @@ export default async function ScanReports(props: ScanReportsProps) {
           </TabsList>
           <TabsContent value="active">
             {scanReports.results.length > 0 ? (
-              <DataTable
-                columns={columns}
-                data={scanReports.results}
+              <ScanReportsListTable
+                scanReports={scanReports.results}
                 count={scanReports.count}
                 Filter={filter}
                 defaultPageSize={defaultPageSize}
@@ -94,9 +92,8 @@ export default async function ScanReports(props: ScanReportsProps) {
           </TabsContent>
           <TabsContent value="archived">
             {scanReports.results.length > 0 ? (
-              <DataTable
-                columns={columns}
-                data={scanReports.results}
+              <ScanReportsListTable
+                scanReports={scanReports.results}
                 count={scanReports.count}
                 Filter={filter}
                 defaultPageSize={defaultPageSize}
