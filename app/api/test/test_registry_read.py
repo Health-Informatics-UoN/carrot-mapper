@@ -343,6 +343,25 @@ class TestMappingSearch(RegistryReadTestBase):
         self.assertEqual(row["subject"]["ext_source_value"], "M")
         self.assertEqual(row["mapping_set"]["id"], str(self.v2.id))
 
+    def test_page_keeps_ordering_and_count(self):
+        # Pages are chosen by id and loaded afterwards; order and count hold.
+        # Ascending: 0.5, 0.9, then NULL last.
+        r = self.get("mappings/", ordering="confidence", page_size=2)
+        self.assertEqual(r.data["count"], 3)
+        self.assertEqual(self.ids(r), [self.m3.id, self.m2.id])
+        r = self.get("mappings/", ordering="confidence", page_size=2, p=2)
+        self.assertEqual(self.ids(r), [self.m1.id])
+        self.assertEqual(r.data["results"][0]["object"]["label"], self.diabetes.label)
+
+    def test_q_matches_like_wildcards_literally(self):
+        # "%" and "_" in a search are characters, not ILIKE wildcards.
+        pct = make_term("OMOP:3", "100% oxygen")
+        self.make_mapping(self.v2, self.subj_field, pct)
+        r = self.get("mappings/", q="100%")
+        self.assertEqual([row["object"]["id"] for row in r.data["results"]], [pct.id])
+        self.assertEqual(self.get("mappings/", q="%").data["count"], 0)
+        self.assertEqual(self.get("mappings/", q="_").data["count"], 0)
+
 
 class TestTerms(RegistryReadTestBase):
     def test_terms_from_published_sets_only(self):
