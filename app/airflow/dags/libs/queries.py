@@ -98,6 +98,67 @@ drop_locked_column_concepts_query = f"""
     WHERE source_field_id IN ({locked_columns_query});
 """
 
+# The columns of a note / note_nlp table whose values fill one concept field
+# (e.g. note_type -> note_class_concept_id). Each of their values takes one
+# concept, and the column itself none. Not a note_nlp table's term column
+# (note_nlp_concept_id), whose values can have several concepts as on any table.
+# Mirrors the API's services/rules.py value_mapped_field.
+value_mapped_columns_query = """
+    SELECT field_mapping.source_field_id
+    FROM mapping_scanreporttablefieldmapping AS field_mapping
+    JOIN mapping_scanreporttable AS sr_table ON sr_table.id = field_mapping.scan_report_table_id
+    JOIN mapping_omopfield AS omop_field ON omop_field.id = field_mapping.omop_field_id
+    WHERE field_mapping.scan_report_table_id = %(table_id)s
+    AND field_mapping.map_values
+    AND field_mapping.source_field_id IS NOT NULL
+    AND sr_table.table_role IN ('note', 'note_nlp')
+    AND omop_field.field <> 'note_nlp_concept_id'
+"""
+
+
+def drop_value_mapped_conflicts_query(
+    candidates: str, value_column: str, concept_column: str, rows: str = "TRUE"
+) -> str:
+    """
+    Remove the candidate concepts (auto-mapped or reused) for values of
+    value-mapped columns that would give a value more than one concept: those
+    whose value already has a different concept, and those whose value has
+    candidates of more than one concept, which are left for the user to choose
+    between rather than picked here.
+
+    Args:
+        - candidates: the temp table of candidates
+        - value_column / concept_column: its columns holding the value's id and
+          the candidate concept's id
+        - rows: SQL limiting the candidates to values' (``{row}`` for the row)
+    """
+    value_rows = rows.format(row="candidate")
+    other_rows = rows.format(row="other")
+    return f"""
+    DELETE FROM {candidates} AS candidate
+    USING mapping_scanreportvalue AS sr_value
+    WHERE {value_rows}
+    AND sr_value.id = candidate.{value_column}
+    AND sr_value.scan_report_field_id IN ({value_mapped_columns_query})
+    AND (
+        EXISTS (
+            SELECT 1 FROM mapping_scanreportconcept AS sr_concept
+            WHERE sr_concept.object_id = candidate.{value_column}
+            AND sr_concept.content_type_id = (
+                SELECT id FROM django_content_type
+                WHERE app_label = 'mapping' AND model = 'scanreportvalue'
+            )
+            AND sr_concept.concept_id <> candidate.{concept_column}
+        )
+        OR EXISTS (
+            SELECT 1 FROM {candidates} AS other
+            WHERE {other_rows}
+            AND other.{value_column} = candidate.{value_column}
+            AND other.{concept_column} <> candidate.{concept_column}
+        )
+    );
+    """
+
 
 # This is the source field for concepts-related mapping rules created in the next step
 find_source_field_id_query = """
@@ -474,6 +535,14 @@ find_object_id_query = """
 """
 
 
+_drop_value_mapped_reuse_conflicts = drop_value_mapped_conflicts_query(
+    "temp_reuse_concepts_%(table_id)s",
+    "object_id",
+    "concept_id",
+    rows="{row}.content_type_id = (SELECT id FROM django_content_type "
+    "WHERE app_label = 'mapping' AND model = 'scanreportvalue')",
+)
+
 validate_reused_concepts_query = f"""
 -- Remove duplicates first (without joining omop.concept)
 DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
@@ -557,6 +626,17 @@ OR (
         WHERE sr_value.scan_report_field_id = locked_column.id
     )
 );
+
+-- A column whose values fill one concept field takes no concept itself
+DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
+WHERE temp_table.content_type_id = (
+    SELECT id FROM django_content_type
+    WHERE app_label = 'mapping' AND model = 'scanreportfield'
+)
+AND temp_table.object_id IN ({value_mapped_columns_query});
+
+-- ...and each of its values one concept
+{_drop_value_mapped_reuse_conflicts}
 """
 
 

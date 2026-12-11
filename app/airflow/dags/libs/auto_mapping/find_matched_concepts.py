@@ -2,7 +2,10 @@ import logging
 
 from airflow.exceptions import AirflowException
 from libs.db import pg_hook
-from libs.queries import locked_columns_query
+from libs.queries import (
+    drop_value_mapped_conflicts_query,
+    locked_columns_query,
+)
 from libs.utils import (
     JobStageType,
     StageStatusType,
@@ -165,7 +168,15 @@ def create_matched_concepts(**kwargs) -> None:
         scan_report_id = validated_params["scan_report_id"]
         table_id = validated_params["table_id"]
 
-        create_concept_query = """
+        # A value of a column filling one concept field (e.g. note_class_concept_id)
+        # only takes a concept if it has none and the choice is clear
+        create_concept_query = (
+            drop_value_mapped_conflicts_query(
+                "temp_matched_concepts_%(table_id)s",
+                "sr_value_id",
+                "standard_concept_id",
+            )
+            + """
             -- Insert matched concepts for field values (only if they don't already exist)
             INSERT INTO mapping_scanreportconcept (
                 created_at,
@@ -200,6 +211,7 @@ def create_matched_concepts(**kwargs) -> None:
                 )
             );
             """
+        )
         try:
             pg_hook.run(create_concept_query, parameters={"table_id": table_id})
             logging.info("Successfully created matched concepts")

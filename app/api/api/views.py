@@ -1075,7 +1075,17 @@ class ScanReportColumnUsesV2(ScanReportTableFieldMappingsV2):
             },
         )
         if not serializer.is_valid():
-            return _bad_request(validation_error_detail(serializer.errors))
+            # The uses' messages name the column and field they're about, so
+            # they're given without a "uses:" label
+            errors = dict(serializer.errors)
+            uses_errors = errors.pop("uses", None)
+            return _bad_request(
+                " ".join(
+                    validation_error_detail(part)
+                    for part in (uses_errors, errors)
+                    if part
+                )
+            )
         uses = serializer.validated_data["uses"]
 
         specs = allowed_fields(table.table_role)
@@ -1328,17 +1338,9 @@ class ScanReportTableDetailV2(
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self.perform_update(serializer)
 
-        # Map the table
-        scan_report_instance: ScanReport = instance.scan_report
-        data_dictionary_name: Optional[str] = (
-            scan_report_instance.data_dictionary.name
-            if scan_report_instance.data_dictionary
-            else None
-        )
-
-        # Prevent double-updating from backend
+        # Prevent double-updating from backend. Checked before saving, so a refused
+        # update changes nothing.
         if Job.objects.filter(
             scan_report_table=instance,
             status=StageStatus.objects.get(value="IN_PROGRESS"),
@@ -1349,6 +1351,15 @@ class ScanReportTableDetailV2(
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        self.perform_update(serializer)
+
+        # Map the table
+        scan_report_instance: ScanReport = instance.scan_report
+        data_dictionary_name: Optional[str] = (
+            scan_report_instance.data_dictionary.name
+            if scan_report_instance.data_dictionary
+            else None
+        )
 
         # Trigger auto mapping
         worker_service.trigger_auto_mapping(

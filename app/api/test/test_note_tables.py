@@ -775,7 +775,7 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
 
     @mock.patch("files.views.worker_service.trigger_rules_export")
     @mock.patch("files.views.scan_report_has_person_mapping", return_value=True)
-    def test_json_v2_needs_finished_note_tables(self, _, mock_trigger):
+    def test_json_v2_leaves_out_unfinished_note_tables(self, _, mock_trigger):
         def request(file_type):
             return self.client.post(
                 f"/api/v2/scanreports/{self.scan_report.id}/rules/downloads/",
@@ -783,31 +783,39 @@ class TestNoteTableExportStatus(NoteTablesTestBase):
                 format="json",
             )
 
+        # The rest of the rules are exported, and the response says what isn't
         response = request("application/json_v2")
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 202)
         self.assertEqual(
-            response.json()["error"],
-            "Some required fields are incomplete in nlp.csv, notes.csv.",
+            response.json()["warning"],
+            "These note tables are left out of the rules until they're finished: "
+            "nlp.csv, notes.csv (some required fields are incomplete).",
         )
-        mock_trigger.assert_not_called()
-        # The other formats have no notes
-        self.assertEqual(request("text/csv").status_code, 202)
+        self.assertEqual(mock_trigger.call_count, 1)
+        # The other formats have no notes, so nothing to warn about
+        response = request("text/csv")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.content, b"")
 
         self._complete_nlp()
         self._map_nlp({"map_values": True})
         self.assertEqual(
-            request("application/json_v2").json()["error"],
-            "Map the term codes to concepts in nlp.csv.",
+            request("application/json_v2").json()["warning"],
+            "These note tables are left out of the rules until they're finished: "
+            "nlp.csv (no term codes are mapped to concepts yet).",
         )
         _add_vocabulary()
         self._map_nlp({"vocabulary_id": "SNOMED"})
-        self.assertEqual(request("application/json_v2").status_code, 202)
+        response = request("application/json_v2")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.content, b"")  # nothing left out
 
         self.notes.table_role = TableRole.STANDARD
         self.notes.save()
         self.assertEqual(
-            request("application/json_v2").json()["error"],
-            "Add the Note table that nlp.csv belongs to.",
+            request("application/json_v2").json()["warning"],
+            "These note tables are left out of the rules until they're finished: "
+            "nlp.csv (no Note table is ready for their terms).",
         )
 
     @mock.patch("api.views.worker_service.trigger_auto_mapping")
@@ -1749,3 +1757,201 @@ class TestColumnUses(NoteTablesTestBase):
         self.assertEqual(response.status_code, 200, response.content)
         self.diagnosis.refresh_from_db()
         self.assertFalse(self.diagnosis.map_to_concepts)
+
+
+class TestTableRoleChange(NoteTablesTestBase):
+    """Changing a table's role, and that a refused change changes nothing."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.note_type = _field(cls.notes, "note_type")
+        cls.notes.person_id = _field(cls.notes, "patient_id", "INT")
+        cls.notes.date_event = _field(cls.notes, "note_date")
+        cls.notes.save()
+        cls.outpatient = ScanReportValue.objects.create(
+            scan_report_field=cls.note_type, value="Outpatient", frequency=1
+        )
+
+    def setUp(self):
+        super().setUp()
+        # The note's class comes from the note_type column's values
+        _use(self.notes, "note_id", self.notes_ref)
+        _use(self.notes, "note_text", self.notes_text)
+        _use(self.notes, "note_class_concept_id", self.note_type, map_values=True)
+        save_mapping_rules(
+            ScanReportConcept.objects.create(
+                concept=self.class_concept,
+                content_type=ContentType.objects.get_for_model(ScanReportValue),
+                object_id=self.outpatient.id,
+            )
+        )
+        self.url = f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.notes.id}/"
+
+    def _rules(self):
+        return MappingRule.objects.filter(source_field__scan_report_table=self.notes)
+
+    @mock.patch("api.views.worker_service.trigger_auto_mapping")
+    def test_role_change_clears_the_rules_made_for_the_old_role(self, mock_trigger):
+        self.assertEqual(
+            list(self._rules().values_list("omop_field__field", flat=True)),
+            ["note_class_concept_id"],
+        )
+        response = self.client.patch(
+            self.url, {"table_role": TableRole.STANDARD}, format="json"
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+        # The note rule doesn't wait to be exported from a standard table:
+        # auto-mapping, started by the update, rebuilds what the new role gives
+        self.assertFalse(self._rules().exists())
+        self.assertFalse(self.notes.field_mappings.exists())
+        mock_trigger.assert_called_once()
+
+    @mock.patch("api.views.worker_service.trigger_auto_mapping")
+    def test_other_updates_leave_the_rules_to_auto_mapping(self, mock_trigger):
+        response = self.client.patch(self.url, {"type_concept": None}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(self._rules().exists())
+        self.assertTrue(self.notes.field_mappings.exists())
+        mock_trigger.assert_called_once()
+
+    @mock.patch("api.views.worker_service.trigger_auto_mapping")
+    def test_update_refused_while_auto_mapping_runs_changes_nothing(self, mock_trigger):
+        from jobs.models import Job, StageStatus
+
+        Job.objects.create(
+            scan_report_table=self.notes,
+            status=StageStatus.objects.filter(value="IN_PROGRESS").first(),
+        )
+        response = self.client.patch(
+            self.url, {"table_role": TableRole.STANDARD}, format="json"
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("job running", response.json()["detail"])
+
+        self.notes.refresh_from_db()
+        self.assertEqual(self.notes.table_role, TableRole.NOTE)
+        self.assertEqual(self.notes.field_mappings.count(), 3)
+        self.assertEqual(self._rules().count(), 1)
+        mock_trigger.assert_not_called()
+
+
+class TestValueMappingNeedsOneConceptPerValue(NoteTablesTestBase):
+    """
+    A column can only fill a concept field from its values once every concept on
+    it would be used: none on the whole column, and one on each value. Otherwise
+    the change is refused, saying what to remove first.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.note_type = _field(cls.notes, "note_type")
+        cls.notes.person_id = _field(cls.notes, "patient_id", "INT")
+        cls.notes.date_event = _field(cls.notes, "note_date")
+        cls.notes.save()
+        cls.letter = ScanReportValue.objects.create(
+            scan_report_field=cls.note_type, value="Letter", frequency=1
+        )
+        cls.other_class = _concept(920004, "Clinic note", "Note Type")
+
+    def _concept_on(self, target, concept):
+        return ScanReportConcept.objects.create(
+            concept=concept,
+            content_type=ContentType.objects.get_for_model(type(target)),
+            object_id=target.id,
+        )
+
+    def _fill_class_from(self, column):
+        return self.client.put(
+            f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.notes.id}/fields/{column.id}/uses/",
+            {"uses": [{"omop_field": "note_class_concept_id", "map_values": True}]},
+            format="json",
+        )
+
+    def test_refused_while_the_column_has_concepts_of_its_own(self):
+        concept = self._concept_on(self.note_type, self.class_concept)
+        response = self._fill_class_from(self.note_type)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["detail"],
+            "'note_type' has a concept mapped to the whole column. Each of its values "
+            "takes its own concept to fill note_class_concept_id, so remove it from "
+            "the column first.",
+        )
+        self.assertFalse(self.notes.field_mappings.exists())
+
+        concept.delete()
+        self.assertEqual(self._fill_class_from(self.note_type).status_code, 200)
+
+    def test_refused_while_a_value_has_more_than_one_concept(self):
+        self._concept_on(self.letter, self.class_concept)
+        extra = self._concept_on(self.letter, self.other_class)
+        response = self._fill_class_from(self.note_type)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            response.json()["detail"],
+            "Each value of 'note_type' fills note_class_concept_id with one concept, "
+            "but 'Letter' has more than one. Remove the extra concepts first.",
+        )
+
+        extra.delete()
+        self.assertEqual(self._fill_class_from(self.note_type).status_code, 200)
+
+    def test_the_whole_table_mapping_is_checked_too(self):
+        self._concept_on(self.note_type, self.class_concept)
+        response = self.client.put(
+            f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.notes.id}/field-mappings/",
+            [
+                {"omop_field": "note_id", "source_field": self.notes_ref.id},
+                {"omop_field": "note_text", "source_field": self.notes_text.id},
+                {
+                    "omop_field": "note_class_concept_id",
+                    "source_field": self.note_type.id,
+                    "map_values": True,
+                },
+            ],
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("whole column", response.json()["detail"])
+
+    def test_a_term_column_keeps_several_concepts_per_value(self):
+        # Each concept on a term gives a note_nlp record, as on any table
+        term = ScanReportValue.objects.create(
+            scan_report_field=self.nlp_code, value="22298006", frequency=1
+        )
+        self._concept_on(term, self.condition)
+        self._concept_on(term, self.qualifier)
+        self._concept_on(self.nlp_code, self.condition)
+        response = self.client.put(
+            f"/api/v2/scanreports/{self.scan_report.id}/tables/{self.nlp.id}/fields/{self.nlp_code.id}/uses/",
+            {"uses": [{"omop_field": "note_nlp_concept_id", "map_values": True}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+
+class TestLeftOutNoteTables(NoteTablesTestBase):
+    def test_terms_not_yet_reviewed_are_named_as_the_reason(self):
+        from services.table_field_mappings import left_out_note_tables
+
+        _use(self.notes, "note_id", self.notes_ref)
+        _use(self.notes, "note_text", self.notes_text)
+        self.notes.person_id = _field(self.notes, "patient_id", "INT")
+        self.notes.date_event = _field(self.notes, "note_date")
+        self.notes.save()
+        _add_vocabulary()
+        _use(self.nlp, "note_id", self.nlp_note_ref)
+        _use(self.nlp, "lexical_variant", self.nlp_term)
+        _use(self.nlp, "nlp_datetime", self.nlp_processed)
+        _use(self.nlp, "note_nlp_concept_id", self.nlp_code, vocabulary_id="SNOMED")
+
+        self.assertEqual(
+            left_out_note_tables(self.scan_report.id),
+            "These note tables are left out of the rules until they're finished: "
+            "nlp.csv (it isn't set which terms are about the patient).",
+        )
+        NlpLinkSettings.objects.create(scan_report_table=self.nlp, all_terms_apply=True)
+        self.assertIsNone(left_out_note_tables(self.scan_report.id))

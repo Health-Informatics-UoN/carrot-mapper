@@ -242,32 +242,47 @@ def note_table_ready(scan_report_id: int) -> bool:
     )
 
 
-def incomplete_note_tables(scan_report_id: int) -> str | None:
+def left_out_note_tables(scan_report_id: int) -> str | None:
     """
-    Why a scan report's note and note_nlp tables can't be exported yet, or None if
-    they can. Names what to finish, for the person who asked for the export.
+    Which of a scan report's note and note_nlp tables the JSON v2 rules will
+    leave out because they aren't finished, and why, or None if none. The rest
+    of the rules are still exported: this is for telling the person who asked
+    for them. Mirrors the export, which leaves these tables out (and, for a
+    note_nlp table, the records derived from its terms).
     """
     from mapping.models import ScanReportTable
 
-    incomplete, unmapped, no_notes = [], [], []
+    incomplete, unreviewed, unmapped, no_notes = [], [], [], []
     for table in ScanReportTable.objects.filter(
         scan_report_id=scan_report_id, table_role__in=ROLE_OMOP_TABLE
     ).order_by("name"):
         missing = {p["where"] for p in export_problems(table) if p["blocking"]}
-        if missing & {"table", "fields", "terms"}:
+        if missing & {"table", "fields"}:
             incomplete.append(table.name)
+        elif "terms" in missing:
+            unreviewed.append(table.name)
         elif "values" in missing:
             unmapped.append(table.name)
         elif "notes" in missing:
             no_notes.append(table.name)
 
-    if incomplete:
-        return f"Some required fields are incomplete in {', '.join(incomplete)}."
-    if unmapped:
-        return f"Map the term codes to concepts in {', '.join(unmapped)}."
-    if no_notes:
-        return f"Add the Note table that {', '.join(no_notes)} belongs to."
-    return None
+    reasons = [
+        f"{', '.join(names)} ({why})"
+        for names, why in (
+            (incomplete, "some required fields are incomplete"),
+            (unreviewed, "it isn't set which terms are about the patient"),
+            (unmapped, "no term codes are mapped to concepts yet"),
+            (no_notes, "no Note table is ready for their terms"),
+        )
+        if names
+    ]
+    if not reasons:
+        return None
+    return (
+        "These note tables are left out of the rules until they're finished: "
+        + "; ".join(reasons)
+        + "."
+    )
 
 
 def _too_long(table) -> list[dict]:

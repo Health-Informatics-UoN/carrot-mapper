@@ -89,6 +89,51 @@ def locked_message(source_field: ScanReportField, table: ScanReportTable) -> str
     )
 
 
+def value_mapping_conflict(
+    source_field: ScanReportField, omop_field: str
+) -> str | None:
+    """
+    Why a column can't yet fill a concept field (e.g. note_class_concept_id)
+    from its values, or None if it can. Each value fills the field with one
+    concept, so concepts on the whole column, or a second concept on a value,
+    would be kept but give no rules: the person mapping the table removes them
+    first. Not for a note_nlp table's term column, which keeps the usual rules.
+    """
+    from django.contrib.contenttypes.models import ContentType
+    from mapping.models import ScanReportConcept
+
+    on_column = ScanReportConcept.objects.filter(
+        content_type=ContentType.objects.get_for_model(ScanReportField),
+        object_id=source_field.id,
+    ).count()
+    if on_column:
+        concepts = "a concept" if on_column == 1 else f"{on_column} concepts"
+        them = "it" if on_column == 1 else "them"
+        return (
+            f"'{source_field.name}' has {concepts} mapped to the whole column. Each of "
+            f"its values takes its own concept to fill {omop_field}, so remove {them} "
+            "from the column first."
+        )
+
+    crowded = list(
+        ScanReportValue.objects.filter(scan_report_field=source_field)
+        .annotate(concept_count=Count("concepts"))
+        .filter(concept_count__gt=1)
+        .order_by("value")
+        .values_list("value", flat=True)
+    )
+    if crowded:
+        shown = ", ".join(f"'{value}'" for value in crowded[:5])
+        if len(crowded) > 5:
+            shown += f" and {len(crowded) - 5} more"
+        has = "has" if len(crowded) == 1 else "have"
+        return (
+            f"Each value of '{source_field.name}' fills {omop_field} with one concept, "
+            f"but {shown} {has} more than one. Remove the extra concepts first."
+        )
+    return None
+
+
 def change_uses(table: ScanReportTable, change: Callable[[], None]) -> None:
     """
     Make a change to a table's field mappings or `map_to_concepts` columns, and
