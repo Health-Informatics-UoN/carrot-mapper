@@ -1,3 +1,4 @@
+from api.mixins import ScanReportPermissionMixin
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.generics import GenericAPIView
 from rest_framework.mixins import ListModelMixin
@@ -6,7 +7,7 @@ from .models import Job
 from .serializers import JobSerializer
 
 
-class JobView(GenericAPIView, ListModelMixin):
+class JobView(ScanReportPermissionMixin, GenericAPIView, ListModelMixin):
     """
     View for listing Job records associated with a specific object.
 
@@ -23,6 +24,10 @@ class JobView(GenericAPIView, ListModelMixin):
 
     The queryset is ordered by the `created_at` field in descending
     order, ensuring the most recently created Job records appear first.
+
+    Only users who can view the scan report can list its jobs
+    (`ScanReportPermissionMixin`); others get 403, and a scan report
+    that doesn't exist gives 404.
 
     This view supports GET requests to list the filtered Job records.
     """
