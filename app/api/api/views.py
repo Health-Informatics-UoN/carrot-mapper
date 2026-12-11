@@ -57,11 +57,18 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from services.activity_log import record as record_activity
+from services.column_uses import (
+    AutoMappingRunning,
+    change_uses,
+    describe_columns,
+    has_column_uses,
+    is_locked,
+    locked_message,
+)
 from services.rules import (
     NO_MATCHING_CONCEPT_ID,
     PERSON_DOMAINS,
     _find_destination_table,
-    refresh_field_rules,
     save_mapping_rules,
     value_mapped_field,
 )
@@ -89,6 +96,7 @@ from api.filters import (
 from api.mixins import ScanReportPermissionMixin
 from api.paginations import CustomPagination
 from api.serializers import (
+    ColumnUsesSerializer,
     ConceptSerializerV2,
     GetRulesAnalysis,
     NlpSettingsSerializer,
@@ -839,21 +847,38 @@ class ScanReportTableIndexV2(ScanReportPermissionMixin, GenericAPIView, ListMode
         return Response(output_serializer.data, status=status.HTTP_201_CREATED)
 
 
+AUTO_MAPPING_RUNNING = (
+    "Auto-mapping is running for this table. Please wait until it completes before "
+    "changing which columns' values are mapped to concepts."
+)
+
+
+def _bad_request(detail: str, **extra) -> Response:
+    return Response({"detail": detail, **extra}, status=status.HTTP_400_BAD_REQUEST)
+
+
 class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
     """
-    Table-level field mappings of a note or note_nlp Scan Report Table: the OMOP
-    fields filled from a source column or a constant rather than from concepts
-    (e.g. note_text, lexical_variant, nlp_system).
+    Table-level field mappings of a note or note_nlp Scan Report Table: the
+    OMOP fields filled from a source column or a constant rather than from
+    concepts (e.g. note_text, lexical_variant, nlp_system).
 
     - GET: {"fields": the OMOP fields the table's role can map, "mappings":
-      the table's field mappings, "export_problems": why the table would be
-      left out of the exported rules (empty if it isn't)}.
+      the table's field mappings, "columns": the table's columns and whether
+      each takes concepts, "export_problems": why the table would be left out of
+      the exported rules (empty if it isn't)}.
     - PUT: replace all the mappings. Body: a list of
       {"omop_field": <name>, "source_field": <field id>},
       {"omop_field": <name>, "constant_value": <value>}, or, for a concept field,
-      {"omop_field": <name>, "source_field": <field id>, "map_values": true}
-      to take its concepts from the concepts mapped to that field's values.
+      {"omop_field": <name>, "source_field": <field id>, "map_values": true} to
+      take the concepts mapped to that column's values, or, for
+      note_nlp_concept_id, {"omop_field": <name>, "source_field": <field id>,
+      "vocabulary_id": <vocabulary>} for Carrot Transform to look up its codes.
       Every required field for the table's role must be included.
+    - PATCH: set or clear fixed values, leaving every other mapping as it is.
+      Body: a list of {"omop_field": <name>, "constant_value": <value> or null}.
+
+    To change what one column is used for, see ScanReportColumnUsesV2.
     """
 
     serializer_class = ScanReportTableFieldMappingSerializer
@@ -864,9 +889,9 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
         )
 
     def _response(self, table: ScanReportTable) -> Response:
-        mappings = table.field_mappings.select_related("omop_field").order_by(
-            "omop_field__field"
-        )
+        mappings = table.field_mappings.select_related(
+            "omop_field", "source_field"
+        ).order_by("omop_field__field")
         fields = [
             {
                 "omop_field": name,
@@ -875,6 +900,9 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
                 "constant": spec.constant,
                 "concept": spec.concept,
                 "values": spec.values,
+                "vocabulary": spec.vocabulary,
+                "multiple": spec.multiple,
+                "date": spec.date,
             }
             for name, spec in allowed_fields(table.table_role).items()
         ]
@@ -882,6 +910,7 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
             {
                 "fields": fields,
                 "mappings": self.get_serializer(mappings, many=True).data,
+                "columns": describe_columns(table) if fields else [],
                 "export_problems": export_problems(table),
             }
         )
@@ -889,99 +918,199 @@ class ScanReportTableFieldMappingsV2(ScanReportPermissionMixin, GenericAPIView):
     def get(self, request, *args, **kwargs):
         return self._response(self.get_table())
 
-    def put(self, request, *args, **kwargs):
-        table = self.get_table()
-        fields = allowed_fields(table.table_role)
-        if not fields:
-            return Response(
-                {
-                    "detail": f"Tables with role '{table.table_role}' have no field mappings."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+    def _validate(self, table: ScanReportTable, data):
+        """The validated mappings, or the error response"""
+        if not allowed_fields(table.table_role):
+            return None, _bad_request(
+                f"Tables with role '{table.table_role}' have no field mappings."
             )
         serializer = self.get_serializer(
-            data=request.data,
+            data=data,
             many=True,
             context={**self.get_serializer_context(), "table": table},
         )
         if not serializer.is_valid():
-            return Response(
-                {
-                    "detail": validation_error_detail(serializer.errors),
-                    "errors": serializer.errors,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return None, _bad_request(
+                validation_error_detail(serializer.errors), errors=serializer.errors
             )
-
-        names = [item["omop_field"].field for item in serializer.validated_data]
-        value_fields = [
-            item["source_field"]
+        specs = allowed_fields(table.table_role)
+        names = [
+            item["omop_field"].field
             for item in serializer.validated_data
-            if item.get("map_values")
+            if not specs[item["omop_field"].field].multiple
         ]
+        duplicated = sorted({name for name in names if names.count(name) > 1})
+        if duplicated:
+            return None, _bad_request(
+                f"Fields mapped more than once: {', '.join(duplicated)}.",
+                duplicated=duplicated,
+            )
+        return serializer.validated_data, None
+
+    def put(self, request, *args, **kwargs):
+        table = self.get_table()
+        items, error = self._validate(table, request.data)
+        if error:
+            return error
+
+        value_fields = [item["source_field"] for item in items if item["map_values"]]
         reused = sorted(
             {field.name for field in value_fields if value_fields.count(field) > 1}
         )
         if reused:
-            return Response(
-                {
-                    "detail": "A column's values can only be mapped to concepts for one field: "
-                    f"{', '.join(reused)} is used for more than one."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return _bad_request(
+                "A column's values can only be mapped to concepts for one field: "
+                f"{', '.join(reused)} is used for more than one."
             )
-        duplicated = sorted({name for name in names if names.count(name) > 1})
+        names = {item["omop_field"].field for item in items}
         missing = sorted(
-            name for name, spec in fields.items() if spec.required and name not in names
+            name
+            for name, spec in allowed_fields(table.table_role).items()
+            if spec.required and name not in names
         )
-        if duplicated or missing:
-            problems = []
-            if missing:
-                problems.append(f"Required fields missing: {', '.join(missing)}.")
-            if duplicated:
-                problems.append(
-                    f"Fields mapped more than once: {', '.join(duplicated)}."
-                )
-            return Response(
-                {
-                    "detail": " ".join(problems),
-                    "duplicated": duplicated,
-                    "missing_required": missing,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+        if missing:
+            return _bad_request(
+                f"Required fields missing: {', '.join(missing)}.",
+                missing_required=missing,
             )
 
-        old_value_fields = {
-            mapping.source_field
-            for mapping in table.field_mappings.filter(map_values=True)
-        }
-        # Changing which columns fill a field from their values rebuilds the rules
-        # of their concepts, which auto-mapping also writes while it runs, so that
-        # waits for it as table updates do. Other changes don't touch rules.
-        if (
-            old_value_fields != set(value_fields)
-            and Job.objects.filter(
-                scan_report_table=table, status__value="IN_PROGRESS"
-            ).exists()
-        ):
-            return Response(
-                {
-                    "detail": "Auto-mapping is running for this table. Please wait until it "
-                    "completes before changing which columns' values are mapped to concepts."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        with transaction.atomic():
+        def replace():
             table.field_mappings.all().delete()
             ScanReportTableFieldMapping.objects.bulk_create(
                 ScanReportTableFieldMapping(scan_report_table=table, **item)
-                for item in serializer.validated_data
+                for item in items
             )
-            # Concepts on columns that start or stop filling a field from their
-            # values now give different rules
-            for field in old_value_fields | set(value_fields):
-                refresh_field_rules(field)
+            # A column fills a field from its values or makes records, not both
+            ScanReportField.objects.filter(
+                id__in=[field.id for field in value_fields]
+            ).update(map_to_concepts=False)
+
+        try:
+            change_uses(table, replace)
+        except AutoMappingRunning:
+            return _bad_request(AUTO_MAPPING_RUNNING)
+        return self._response(table)
+
+    def patch(self, request, *args, **kwargs):
+        table = self.get_table()
+        if not isinstance(request.data, list) or not all(
+            isinstance(item, dict) and set(item) == {"omop_field", "constant_value"}
+            for item in request.data
+        ):
+            return _bad_request(
+                "Expected a list of {omop_field, constant_value}: only fixed values "
+                "can be changed here."
+            )
+        cleared = [
+            item["omop_field"]
+            for item in request.data
+            if item["constant_value"] is None
+        ]
+        items, error = self._validate(
+            table,
+            [item for item in request.data if item["constant_value"] is not None],
+        )
+        if error:
+            return error
+        from_columns = table.field_mappings.filter(
+            omop_field__in=[item["omop_field"] for item in items],
+            source_field__isnull=False,
+        ).select_related("omop_field", "source_field")
+        if from_columns:
+            return _bad_request(
+                " ".join(
+                    f"{mapping.omop_field.field} is filled from the column "
+                    f"'{mapping.source_field.name}'. Change what that column is used "
+                    "for first."
+                    for mapping in from_columns
+                )
+            )
+        with transaction.atomic():
+            # Fixed values don't change which columns take concepts
+            table.field_mappings.filter(
+                Q(omop_field__field__in=cleared)
+                | Q(omop_field__in=[item["omop_field"] for item in items]),
+                source_field__isnull=True,
+            ).delete()
+            ScanReportTableFieldMapping.objects.bulk_create(
+                ScanReportTableFieldMapping(scan_report_table=table, **item)
+                for item in items
+            )
+        return self._response(table)
+
+
+class ScanReportColumnUsesV2(ScanReportTableFieldMappingsV2):
+    """
+    What one column of a note or note_nlp Scan Report Table is used for.
+
+    - PUT: replace the column's uses. Body: {"uses": [{"omop_field": <name>,
+      "map_values": <bool>, "vocabulary_id": <vocabulary>}], "map_to_concepts":
+      <bool>}; an empty list means the column isn't used. An OMOP field has one
+      source, so a use takes the field from the column or fixed value that had
+      it. Returns the same as the table's field mappings.
+
+    Required fields can still be missing: the response's export_problems says
+    what's left to choose.
+    """
+
+    serializer_class = ScanReportTableFieldMappingSerializer
+    http_method_names = ["put", "options"]
+
+    def put(self, request, *args, **kwargs):
+        table = self.get_table()
+        column = get_object_or_404(
+            ScanReportField, pk=self.kwargs["field_pk"], scan_report_table=table
+        )
+        if not has_column_uses(table):
+            return _bad_request(
+                f"The columns of a table with role '{table.table_role}' have no uses "
+                "to choose."
+            )
+        serializer = ColumnUsesSerializer(
+            data=request.data,
+            context={
+                **self.get_serializer_context(),
+                "table": table,
+                "source_field": column,
+            },
+        )
+        if not serializer.is_valid():
+            # The uses' messages name the column and field they're about, so
+            # they're given without a "uses:" label
+            errors = dict(serializer.errors)
+            uses_errors = errors.pop("uses", None)
+            return _bad_request(
+                " ".join(
+                    validation_error_detail(part)
+                    for part in (uses_errors, errors)
+                    if part
+                )
+            )
+        uses = serializer.validated_data["uses"]
+
+        specs = allowed_fields(table.table_role)
+        # A field has one source, unless several columns can fill it together
+        taken = [
+            use["omop_field"]
+            for use in uses
+            if not specs[use["omop_field"].field].multiple
+        ]
+
+        def replace():
+            table.field_mappings.filter(
+                Q(source_field=column) | Q(omop_field__in=taken)
+            ).delete()
+            ScanReportTableFieldMapping.objects.bulk_create(
+                ScanReportTableFieldMapping(scan_report_table=table, **use)
+                for use in uses
+            )
+            column.map_to_concepts = serializer.validated_data["map_to_concepts"]
+            column.save(update_fields=["map_to_concepts", "updated_at"])
+
+        try:
+            change_uses(table, replace)
+        except AutoMappingRunning:
+            return _bad_request(AUTO_MAPPING_RUNNING)
         return self._response(table)
 
 
@@ -1033,10 +1162,13 @@ class ScanReportTableNlpSettingsV2(ScanReportPermissionMixin, GenericAPIView):
     - GET: {"source_domain_concept", "relationship_concept",
       "reverse_relationship_concept" (each {"concept_id", "concept_name"} or
       null), "exclusions": [{"source_field", "source_field_name",
-      "excluded_values"}]}.
-    - PUT: replace them. Body: the concepts as concept ids (all three, or all
-      null), and "exclusions": [{"source_field": <field id>,
-      "excluded_values": [...]}].
+      "excluded_values"}], "all_terms_apply": whether someone has checked that
+      no terms need excluding}.
+    - PUT: change them. Body: the concepts as concept ids (all three, or all
+      null), "exclusions": [{"source_field": <field id>,
+      "excluded_values": [...]}], and "all_terms_apply": <bool>. Anything left
+      out stays as it is. The table is only exported once it has exclusions or
+      all_terms_apply is true.
 
     Saving doesn't re-run auto-mapping: these settings only affect the rules
     export.
@@ -1192,17 +1324,23 @@ class ScanReportTableDetailV2(
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self.perform_update(serializer)
+        # Auto-mapping needs both, so they can't be left or made empty
+        missing = [
+            name
+            for name in ("person_id", "date_event")
+            if serializer.validated_data.get(name, getattr(instance, name)) is None
+        ]
+        if missing:
+            return Response(
+                {
+                    **{name: ["This field is required."] for name in missing},
+                    "detail": "Some required fields are incomplete.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        # Map the table
-        scan_report_instance: ScanReport = instance.scan_report
-        data_dictionary_name: Optional[str] = (
-            scan_report_instance.data_dictionary.name
-            if scan_report_instance.data_dictionary
-            else None
-        )
-
-        # Prevent double-updating from backend
+        # Prevent double-updating from backend. Checked before saving, so a refused
+        # update changes nothing.
         if Job.objects.filter(
             scan_report_table=instance,
             status=StageStatus.objects.get(value="IN_PROGRESS"),
@@ -1213,6 +1351,15 @@ class ScanReportTableDetailV2(
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        self.perform_update(serializer)
+
+        # Map the table
+        scan_report_instance: ScanReport = instance.scan_report
+        data_dictionary_name: Optional[str] = (
+            scan_report_instance.data_dictionary.name
+            if scan_report_instance.data_dictionary
+            else None
+        )
 
         # Trigger auto mapping
         worker_service.trigger_auto_mapping(
@@ -1792,6 +1939,17 @@ class ScanReportConceptListV2(
                 pk=body["object_id"]
             ).scan_report_field
         field_datatype = source_field.type_column
+
+        # On a note / note_nlp table, only columns used for concepts take them
+        if is_locked(source_field, source_field.scan_report_table):
+            return Response(
+                {
+                    "detail": locked_message(
+                        source_field, source_field.scan_report_table
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # A column whose values fill one field of a note / note_nlp record (e.g.
         # note_type -> note_class_concept_id): each value gets one concept, of

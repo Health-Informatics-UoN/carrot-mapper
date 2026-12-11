@@ -3,7 +3,12 @@ import {
   getScanReportFieldsV3,
   getScanReportPermissions,
   getScanReportTable,
+  getTableFieldMappings,
+  getTableNlpSettings,
 } from "@/api/scanreports";
+import { getAllVocabularies } from "@/api/vocabularies";
+import { isNoteRole } from "@/constants/note-fields";
+import { NoteTableView } from "@/components/scanreports/NoteTableView";
 import { objToQuery } from "@/lib/client-utils";
 import { TableBreadcrumbs } from "@/components/scanreports/TableBreadcrumbs";
 import { ConceptDataTableV3 } from "@/components/concepts/ConceptDataTableV3";
@@ -29,7 +34,7 @@ export default async function ScanReportsField(props: ScanReportsFieldProps) {
   };
   const combinedParams = { ...defaultParams, ...searchParams };
   const query = objToQuery(combinedParams);
-  const [tableName, scanReportsFields, permissions] = await Promise.all([
+  const [table, scanReportsFields, permissions] = await Promise.all([
     getScanReportTable(id, tableId),
     getScanReportFieldsV3(id, tableId, query),
     getScanReportPermissions(id),
@@ -43,9 +48,42 @@ export default async function ScanReportsField(props: ScanReportsFieldProps) {
   const breadcrumbs = await TableBreadcrumbs({
     id,
     tableId,
-    tableName: tableName.name,
+    tableName: table.name,
     variant: "table",
   });
+
+  // Note and note_nlp tables are mapped by what each column is used for
+  if (isNoteRole(table.table_role)) {
+    const isNlp = table.table_role === "note_nlp";
+    const [fieldMappings, vocabularies, nlpSettings] = await Promise.all([
+      getTableFieldMappings(id, tableId),
+      isNlp ? getAllVocabularies() : [],
+      isNlp ? getTableNlpSettings(id, tableId) : null,
+    ]);
+    return (
+      <div>
+        {breadcrumbs}
+        {fieldMappings && (nlpSettings || !isNlp) ? (
+          <NoteTableView
+            scanReportId={id}
+            table={table}
+            role={table.table_role}
+            rows={scanReportsFields.results}
+            count={scanReportsFields.count}
+            defaultPageSize={defaultPageSize}
+            fieldMappings={fieldMappings}
+            nlpSettings={nlpSettings}
+            vocabularies={vocabularies}
+            canEdit={canEdit}
+          />
+        ) : (
+          <p className="text-sm text-destructive">
+            This table couldn&apos;t be loaded. Reload the page to try again.
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

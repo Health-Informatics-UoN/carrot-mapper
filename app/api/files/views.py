@@ -16,6 +16,7 @@ from rest_framework.permissions import IsAuthenticated
 from services.activity_log import record as record_activity
 from services.rules import scan_report_has_person_mapping
 from services.storage_service import StorageService
+from services.table_field_mappings import left_out_note_tables
 from services.worker_service import get_worker_service
 
 from files.paginations import CustomPagination
@@ -106,7 +107,9 @@ class FileDownloadView(GenericAPIView, ListModelMixin, RetrieveModelMixin):
 
         Returns:
             - 202 Accepted: If the request is successfully processed and
-            the file generation is initiated.
+            the file generation is initiated. For JSON v2, if any note tables
+            aren't finished, the body is {"warning": <which are left out of
+            the rules, and why>}.
             - 400 Bad Request: If the required fields ('scan_report_id' or
             'file_type') are missing, if the JSON payload is invalid, or if
             the scan report has no mapping to the OMOP Person table.
@@ -144,6 +147,14 @@ class FileDownloadView(GenericAPIView, ListModelMixin, RetrieveModelMixin):
                     },
                     status=400,
                 )
+
+            # JSON v2 is the only format with notes. Unfinished note tables are
+            # left out of it, and the rest exported, so say which
+            warning = (
+                left_out_note_tables(scan_report.id)
+                if file_type == "application/json_v2"
+                else None
+            )
 
             # Determine the JSON version for the message
             json_version = "v1"  # default
@@ -205,4 +216,6 @@ class FileDownloadView(GenericAPIView, ListModelMixin, RetrieveModelMixin):
         except Exception:
             return JsonResponse({"error": "Internal server error."}, status=500)
 
+        if warning:
+            return JsonResponse({"warning": warning}, status=202)
         return HttpResponse(status=202)

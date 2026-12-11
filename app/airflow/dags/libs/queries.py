@@ -66,6 +66,100 @@ find_existing_concepts_query = """
         );
         """
 
+# The columns of a note / note_nlp table that take no concepts, because they're
+# copied into its records, hold its Person ID or Date Event, or aren't used. Their
+# concepts are neither created nor given rules. Gives no rows for tables with
+# other roles. Mirrors the API's services/column_uses.py.
+locked_columns_query = """
+    SELECT sr_field.id
+    FROM mapping_scanreportfield AS sr_field
+    JOIN mapping_scanreporttable AS sr_table ON sr_table.id = sr_field.scan_report_table_id
+    WHERE sr_table.id = %(table_id)s
+    AND sr_table.table_role IN ('note', 'note_nlp')
+    AND (
+        sr_field.id IS NOT DISTINCT FROM sr_table.person_id_id
+        OR sr_field.id IS NOT DISTINCT FROM sr_table.date_event_id
+        OR NOT (
+            (sr_table.table_role = 'note' AND sr_field.map_to_concepts)
+            OR EXISTS (
+                SELECT 1 FROM mapping_scanreporttablefieldmapping AS field_mapping
+                WHERE field_mapping.scan_report_table_id = sr_table.id
+                AND field_mapping.source_field_id = sr_field.id
+                AND (field_mapping.map_values OR field_mapping.vocabulary_id IS NOT NULL)
+            )
+        )
+    )
+"""
+
+# Concepts on locked columns are kept (the column's use may change again), but
+# leave the table's concepts here so they give no rules
+drop_locked_column_concepts_query = f"""
+    DELETE FROM temp_existing_concepts_%(table_id)s
+    WHERE source_field_id IN ({locked_columns_query});
+"""
+
+# The columns of a note / note_nlp table whose values fill one concept field
+# (e.g. note_type -> note_class_concept_id). Each of their values takes one
+# concept, and the column itself none. Not a note_nlp table's term column
+# (note_nlp_concept_id), whose values can have several concepts as on any table.
+# Mirrors the API's services/rules.py value_mapped_field.
+value_mapped_columns_query = """
+    SELECT field_mapping.source_field_id
+    FROM mapping_scanreporttablefieldmapping AS field_mapping
+    JOIN mapping_scanreporttable AS sr_table ON sr_table.id = field_mapping.scan_report_table_id
+    JOIN mapping_omopfield AS omop_field ON omop_field.id = field_mapping.omop_field_id
+    WHERE field_mapping.scan_report_table_id = %(table_id)s
+    AND field_mapping.map_values
+    AND field_mapping.source_field_id IS NOT NULL
+    AND sr_table.table_role IN ('note', 'note_nlp')
+    AND omop_field.field <> 'note_nlp_concept_id'
+"""
+
+
+def drop_value_mapped_conflicts_query(
+    candidates: str, value_column: str, concept_column: str, rows: str = "TRUE"
+) -> str:
+    """
+    Remove the candidate concepts (auto-mapped or reused) for values of
+    value-mapped columns that would give a value more than one concept: those
+    whose value already has a different concept, and those whose value has
+    candidates of more than one concept, which are left for the user to choose
+    between rather than picked here.
+
+    Args:
+        - candidates: the temp table of candidates
+        - value_column / concept_column: its columns holding the value's id and
+          the candidate concept's id
+        - rows: SQL limiting the candidates to values' (``{row}`` for the row)
+    """
+    value_rows = rows.format(row="candidate")
+    other_rows = rows.format(row="other")
+    return f"""
+    DELETE FROM {candidates} AS candidate
+    USING mapping_scanreportvalue AS sr_value
+    WHERE {value_rows}
+    AND sr_value.id = candidate.{value_column}
+    AND sr_value.scan_report_field_id IN ({value_mapped_columns_query})
+    AND (
+        EXISTS (
+            SELECT 1 FROM mapping_scanreportconcept AS sr_concept
+            WHERE sr_concept.object_id = candidate.{value_column}
+            AND sr_concept.content_type_id = (
+                SELECT id FROM django_content_type
+                WHERE app_label = 'mapping' AND model = 'scanreportvalue'
+            )
+            AND sr_concept.concept_id <> candidate.{concept_column}
+        )
+        OR EXISTS (
+            SELECT 1 FROM {candidates} AS other
+            WHERE {other_rows}
+            AND other.{value_column} = candidate.{value_column}
+            AND other.{concept_column} <> candidate.{concept_column}
+        )
+    );
+    """
+
+
 # This is the source field for concepts-related mapping rules created in the next step
 find_source_field_id_query = """
     -- First set the source_field_id
@@ -441,7 +535,15 @@ find_object_id_query = """
 """
 
 
-validate_reused_concepts_query = """
+_drop_value_mapped_reuse_conflicts = drop_value_mapped_conflicts_query(
+    "temp_reuse_concepts_%(table_id)s",
+    "object_id",
+    "concept_id",
+    rows="{row}.content_type_id = (SELECT id FROM django_content_type "
+    "WHERE app_label = 'mapping' AND model = 'scanreportvalue')",
+)
+
+validate_reused_concepts_query = f"""
 -- Remove duplicates first (without joining omop.concept)
 DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
 USING temp_reuse_concepts_%(table_id)s AS temp_table_duplicate
@@ -503,6 +605,38 @@ AND (
 -- Delete concepts that have no object_id
 DELETE FROM temp_reuse_concepts_%(table_id)s
 WHERE object_id IS NULL;
+
+-- Delete concepts for columns that take none (note / note_nlp tables only)
+DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
+USING ({locked_columns_query}) AS locked_column
+WHERE (
+    temp_table.content_type_id = (
+        SELECT id FROM django_content_type
+        WHERE app_label = 'mapping' AND model = 'scanreportfield'
+    )
+    AND temp_table.object_id = locked_column.id
+)
+OR (
+    temp_table.content_type_id = (
+        SELECT id FROM django_content_type
+        WHERE app_label = 'mapping' AND model = 'scanreportvalue'
+    )
+    AND temp_table.object_id IN (
+        SELECT sr_value.id FROM mapping_scanreportvalue AS sr_value
+        WHERE sr_value.scan_report_field_id = locked_column.id
+    )
+);
+
+-- A column whose values fill one concept field takes no concept itself
+DELETE FROM temp_reuse_concepts_%(table_id)s AS temp_table
+WHERE temp_table.content_type_id = (
+    SELECT id FROM django_content_type
+    WHERE app_label = 'mapping' AND model = 'scanreportfield'
+)
+AND temp_table.object_id IN ({value_mapped_columns_query});
+
+-- ...and each of its values one concept
+{_drop_value_mapped_reuse_conflicts}
 """
 
 
@@ -668,9 +802,9 @@ create_file_entry_query = """
 
 
 # On a note_nlp table, every concept also becomes a note_nlp record: rules for its
-# date (from the table's date event) and its concept fields (from the field the
-# concept is on). note_nlp has no person_id. Concepts whose domain has no
-# destination table of its own get these rules too.
+# concept fields, from the field the concept is on. The rest of the record,
+# including the date the NLP system ran, comes from the table's field mappings.
+# Concepts whose domain has no destination table of its own get these rules too.
 create_note_nlp_rules_query = """
     INSERT INTO mapping_mappingrule (
         created_at, updated_at, omop_field_id, source_field_id, concept_id, scan_report_id, approved
@@ -679,10 +813,7 @@ create_note_nlp_rules_query = """
         NOW(),
         NOW(),
         omop_field.id,
-        CASE
-            WHEN omop_field.field = 'nlp_datetime' THEN %(date_field_id)s
-            ELSE temp_table.source_field_id
-        END,
+        temp_table.source_field_id,
         temp_table.sr_concept_id,
         %(scan_report_id)s,
         TRUE
@@ -692,7 +823,7 @@ create_note_nlp_rules_query = """
         ON sr_concept.id = temp_table.sr_concept_id
         AND sr_concept.concept_id <> 0
     JOIN mapping_omopfield AS omop_field
-        ON omop_field.field IN ('nlp_datetime', 'note_nlp_concept_id', 'note_nlp_source_concept_id')
+        ON omop_field.field IN ('note_nlp_concept_id', 'note_nlp_source_concept_id')
     JOIN mapping_omoptable AS omop_table
         ON omop_table.id = omop_field.table_id AND omop_table.table = 'note_nlp'
     WHERE (SELECT table_role FROM mapping_scanreporttable WHERE id = %(table_id)s) = 'note_nlp'
@@ -705,6 +836,8 @@ create_note_nlp_rules_query = """
 # record (a table field mapping with map_values, e.g. note_type ->
 # note_class_concept_id) give one rule, for that field, and are then removed from
 # the table's concepts so they don't also make records in their domain's table.
+# Not a note_nlp table's term column (note_nlp_concept_id): its concepts keep
+# giving note_nlp records and records in their domain's table.
 create_value_mapped_field_rules_query = """
     INSERT INTO mapping_mappingrule (
         created_at, updated_at, omop_field_id, source_field_id, concept_id, scan_report_id, approved
@@ -716,6 +849,9 @@ create_value_mapped_field_rules_query = """
     JOIN mapping_scanreporttablefieldmapping AS field_mapping
         ON field_mapping.source_field_id = temp_table.source_field_id
         AND field_mapping.map_values
+        AND field_mapping.omop_field_id NOT IN (
+            SELECT id FROM mapping_omopfield WHERE field = 'note_nlp_concept_id'
+        )
     JOIN mapping_scanreporttable AS sr_table
         ON sr_table.id = field_mapping.scan_report_table_id
         AND sr_table.table_role IN ('note', 'note_nlp')
@@ -734,5 +870,8 @@ create_value_mapped_field_rules_query = """
         ON sr_table.id = field_mapping.scan_report_table_id
         AND sr_table.table_role IN ('note', 'note_nlp')
     WHERE field_mapping.source_field_id = temp_table.source_field_id
-    AND field_mapping.map_values;
+    AND field_mapping.map_values
+    AND field_mapping.omop_field_id NOT IN (
+        SELECT id FROM mapping_omopfield WHERE field = 'note_nlp_concept_id'
+    );
 """

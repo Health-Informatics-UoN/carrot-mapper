@@ -1,5 +1,6 @@
 import csv
 from collections import Counter, defaultdict
+from datetime import date
 from io import BytesIO, StringIO
 
 import openpyxl  # type: ignore
@@ -7,6 +8,7 @@ from config.settings import DATA_UPLOAD_MAX_MEMORY_SIZE
 from data.models import Concept, Vocabulary
 from datasets.serializers import DatasetSerializer
 from django.contrib.auth.models import User
+from django.db import transaction
 from drf_dynamic_fields import DynamicFieldsMixin  # type: ignore
 from mapping.models import (
     Dataset,
@@ -29,8 +31,14 @@ from mapping.permissions import has_editorship, is_admin, is_az_function_user
 from openpyxl.workbook.workbook import Workbook  # type: ignore
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ParseError, PermissionDenied
+from services.column_uses import value_mapping_conflict
+from services.rules import delete_mapping_rules
 from services.rules_export import analyse_concepts
-from services.table_field_mappings import ROLE_OMOP_TABLE, allowed_fields
+from services.table_field_mappings import (
+    ROLE_OMOP_TABLE,
+    TERM_CONCEPT_FIELD,
+    allowed_fields,
+)
 from users.serializers import UserSerializer
 
 from api.logger import logger
@@ -860,13 +868,22 @@ class ScanReportTableEditSerializer(
             )
         return concept
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         old_role = instance.table_role
         instance = super().update(instance, validated_data)
         if instance.table_role != old_role:
+            # The table's rules were made for the old role (e.g. note fields filled
+            # from a column's values, or a note_nlp record for every concept), so
+            # they go now rather than being exported until auto-mapping, which the
+            # update starts, rebuilds the ones the new role gives.
+            delete_mapping_rules(instance.id)
             # Field mappings belong to the old role's OMOP table, and the NLP
             # link settings only apply to note_nlp tables
             instance.field_mappings.all().delete()
+            ScanReportField.objects.filter(scan_report_table=instance).update(
+                map_to_concepts=False
+            )
             if instance.table_role != TableRole.NOTE_NLP:
                 NlpLinkSettings.objects.filter(scan_report_table=instance).delete()
                 instance.nlp_exclusions.all().delete()
@@ -879,7 +896,9 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
     table for the table's role (note or note_nlp); exactly one of
     `source_field` (a field of this Scan Report Table) and `constant_value` is
     given. With `map_values`, a *_concept_id field takes the concepts mapped to
-    `source_field`'s values. Expects the ScanReportTable as context["table"].
+    `source_field`'s values. With `vocabulary_id` (note_nlp_concept_id only),
+    `source_field` holds that vocabulary's codes, looked up by Carrot Transform.
+    Expects the ScanReportTable as context["table"].
     """
 
     omop_field = serializers.CharField()
@@ -890,6 +909,9 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
         required=False, allow_null=True, max_length=255
     )
     map_values = serializers.BooleanField(required=False, default=False)
+    vocabulary_id = serializers.CharField(
+        required=False, allow_null=True, max_length=20
+    )
 
     def to_representation(self, instance: ScanReportTableFieldMapping):
         name = instance.omop_field.field
@@ -908,6 +930,7 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
             "constant_value": instance.constant_value,
             "concept_name": concept_name,
             "map_values": instance.map_values,
+            "vocabulary_id": instance.vocabulary_id,
         }
         if instance.map_values and instance.source_field_id:
             representation.update(value_mapping_progress(instance.source_field))
@@ -928,6 +951,33 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
 
         source_field = data.get("source_field")
         constant = data.get("constant_value")
+        vocabulary_id = data.get("vocabulary_id")
+        if vocabulary_id:
+            if not spec.vocabulary:
+                raise serializers.ValidationError(
+                    {"vocabulary_id": f"'{name}' can't take codes of a vocabulary."}
+                )
+            if source_field is None or constant is not None or data.get("map_values"):
+                raise serializers.ValidationError(
+                    f"'{name}': choose the column holding the vocabulary's codes."
+                )
+            if source_field.scan_report_table_id != table.id:
+                raise serializers.ValidationError(
+                    {
+                        "source_field": f"'{name}': the source field must belong to this table."
+                    }
+                )
+            if not Vocabulary.objects.filter(vocabulary_id=vocabulary_id).exists():
+                raise serializers.ValidationError(
+                    {
+                        "vocabulary_id": f"'{vocabulary_id}' isn't a vocabulary loaded in Mapper."
+                    }
+                )
+            data["omop_field"] = OmopField.objects.get(
+                table__table=ROLE_OMOP_TABLE[table.table_role], field=name
+            )
+            return data
+        data["vocabulary_id"] = None
         if data.get("map_values"):
             if not spec.values:
                 raise serializers.ValidationError(
@@ -945,6 +995,12 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
                         "source_field": f"'{name}': the source field must belong to this table."
                     }
                 )
+            # Each value fills the field with one concept, so concepts that couldn't
+            # be used have to go first rather than being kept without rules
+            if name != TERM_CONCEPT_FIELD:
+                conflict = value_mapping_conflict(source_field, name)
+                if conflict:
+                    raise serializers.ValidationError(conflict)
             data["omop_field"] = OmopField.objects.get(
                 table__table=ROLE_OMOP_TABLE[table.table_role], field=name
             )
@@ -969,6 +1025,13 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"constant_value": f"'{name}' can't take a constant value."}
                 )
+            if spec.date and not _is_date(constant):
+                raise serializers.ValidationError(
+                    {
+                        "constant_value": f"'{name}': '{constant}' is not a date such as "
+                        "2026-12-31."
+                    }
+                )
             if spec.concept and not (
                 constant.isdigit()
                 and Concept.objects.filter(concept_id=int(constant)).exists()
@@ -982,6 +1045,75 @@ class ScanReportTableFieldMappingSerializer(serializers.Serializer):
         data["omop_field"] = OmopField.objects.get(
             table__table=ROLE_OMOP_TABLE[table.table_role], field=name
         )
+        return data
+
+
+def _is_date(value: str) -> bool:
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
+class ColumnUsesSerializer(serializers.Serializer):
+    """
+    What one column of a note / note_nlp table is used for: the OMOP fields it
+    fills, each with how (`map_values`, `vocabulary_id`, or neither if it's
+    copied), and whether its values are mapped to concepts as on a standard
+    table. Expects the ScanReportTable as context["table"] and the column as
+    context["source_field"].
+    """
+
+    uses = serializers.ListField(child=serializers.DictField())
+    map_to_concepts = serializers.BooleanField(required=False, default=False)
+
+    def validate_uses(self, uses):
+        column = self.context["source_field"]
+        mappings = ScanReportTableFieldMappingSerializer(
+            data=[
+                {
+                    "omop_field": use.get("omop_field"),
+                    "map_values": use.get("map_values", False),
+                    "vocabulary_id": use.get("vocabulary_id"),
+                    "source_field": column.id,
+                }
+                for use in uses
+            ],
+            many=True,
+            context=self.context,
+        )
+        mappings.is_valid(raise_exception=True)
+        names = [mapping["omop_field"].field for mapping in mappings.validated_data]
+        if len(names) != len(set(names)):
+            raise serializers.ValidationError("Each OMOP field can only be given once.")
+        return mappings.validated_data
+
+    def validate(self, data):
+        table: ScanReportTable = self.context["table"]
+        column: ScanReportField = self.context["source_field"]
+        concept_uses = [
+            use["omop_field"].field
+            for use in data["uses"]
+            if use["map_values"] or use["vocabulary_id"]
+        ]
+        if data["map_to_concepts"]:
+            if table.table_role != TableRole.NOTE:
+                raise serializers.ValidationError(
+                    "Only a Note table's columns can be mapped to concepts as on a "
+                    "standard table. On a Note NLP table, concepts come from the term "
+                    "code column."
+                )
+            concept_uses.append("records of their own")
+        if len(concept_uses) > 1:
+            raise serializers.ValidationError(
+                f"The values of '{column.name}' can only be mapped to concepts for one "
+                f"thing, not for {' and '.join(concept_uses)}."
+            )
+        if concept_uses and column.id in (table.person_id_id, table.date_event_id):
+            raise serializers.ValidationError(
+                f"'{column.name}' is this table's Person ID or Date Event, so its "
+                "values can't be mapped to concepts."
+            )
         return data
 
 
@@ -1021,6 +1153,8 @@ class ScanReportFieldEditSerializer(DynamicFieldsMixin, serializers.ModelSeriali
     class Meta:
         model = ScanReportField
         fields = "__all__"
+        # Set with the column's other uses: see ScanReportColumnUsesV2
+        read_only_fields = ["map_to_concepts"]
 
 
 class ScanReportConceptSerializerV2(DynamicFieldsMixin, serializers.ModelSerializer):
@@ -1179,7 +1313,9 @@ class NlpDerivedRecordExclusionSerializer(serializers.Serializer):
 class NlpSettingsSerializer(serializers.Serializer):
     """
     A note_nlp table's derived-record settings: the fact_relationship link
-    concepts (all three, or none) and the exclusions.
+    concepts (all three, or none), the exclusions, and whether someone has
+    checked that none are needed (`all_terms_apply`). Anything left out of the
+    data is left as it is.
     """
 
     LINK_FIELDS = [
@@ -1194,8 +1330,18 @@ class NlpSettingsSerializer(serializers.Serializer):
         required=False, allow_null=True
     )
     exclusions = NlpDerivedRecordExclusionSerializer(many=True, required=False)
+    all_terms_apply = serializers.BooleanField(required=False)
 
     def validate(self, data):
+        if data.get("all_terms_apply") and data.get("exclusions"):
+            raise serializers.ValidationError(
+                "Either every term is about the patient, or some are excluded."
+            )
+        given = [name for name in self.LINK_FIELDS if name in data]
+        if given and len(given) < len(self.LINK_FIELDS):
+            raise serializers.ValidationError(
+                "Give all three fact_relationship concepts together."
+            )
         link = [data.get(name) for name in self.LINK_FIELDS]
         if any(link) and not all(link):
             raise serializers.ValidationError(
@@ -1241,16 +1387,27 @@ class NlpSettingsSerializer(serializers.Serializer):
                 }
                 for exclusion in exclusions
             ],
+            "all_terms_apply": bool(link and link.all_terms_apply),
         }
 
     def save_to(self, table: ScanReportTable) -> None:
         data = self.validated_data
+        changes = {
+            f"{name}_id": data[name] or None
+            for name in self.LINK_FIELDS
+            if name in data
+        }
+        if "all_terms_apply" in data:
+            changes["all_terms_apply"] = data["all_terms_apply"]
+        if data.get("exclusions"):
+            changes["all_terms_apply"] = False
         NlpLinkSettings.objects.update_or_create(
-            scan_report_table=table,
-            defaults={
-                f"{name}_id": data.get(name) or None for name in self.LINK_FIELDS
-            },
+            scan_report_table=table, defaults=changes
         )
+        if data.get("all_terms_apply"):
+            table.nlp_exclusions.all().delete()
+        if "exclusions" not in data:
+            return
         table.nlp_exclusions.all().delete()
         NlpDerivedRecordExclusion.objects.bulk_create(
             NlpDerivedRecordExclusion(

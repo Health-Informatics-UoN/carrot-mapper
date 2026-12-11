@@ -139,7 +139,9 @@ def find_additional_fields(**kwargs) -> None:
         omop_field.table_id = temp_existing_concepts.dest_table_id AND
         omop_field.field = 'value_as_number' AND
         omop_table.id = temp_existing_concepts.dest_table_id AND
-        omop_table.table = 'measurement';
+        omop_table.table = 'measurement' AND
+        -- A term's code on a note_nlp table isn't a result
+        (SELECT table_role FROM mapping_scanreporttable WHERE id = %(table_id)s) <> 'note_nlp';
     """
 
     try:
@@ -164,7 +166,9 @@ def find_additional_fields(**kwargs) -> None:
         omop_field.field = 'value_as_number' AND
         omop_table.id = temp_existing_concepts.dest_table_id AND
         omop_table.table = 'observation' AND
-        temp_existing_concepts.source_field_data_type = 'numeric';
+        temp_existing_concepts.source_field_data_type = 'numeric' AND
+        -- A term's code on a note_nlp table isn't a result
+        (SELECT table_role FROM mapping_scanreporttable WHERE id = %(table_id)s) <> 'note_nlp';
     """
 
     try:
@@ -189,7 +193,9 @@ def find_additional_fields(**kwargs) -> None:
         omop_field.field = 'value_as_string' AND
         omop_table.id = temp_existing_concepts.dest_table_id AND
         omop_table.table = 'observation' AND
-        temp_existing_concepts.source_field_data_type = 'string';
+        temp_existing_concepts.source_field_data_type = 'string' AND
+        -- A term's code on a note_nlp table isn't a result
+        (SELECT table_role FROM mapping_scanreporttable WHERE id = %(table_id)s) <> 'note_nlp';
     """
 
     try:

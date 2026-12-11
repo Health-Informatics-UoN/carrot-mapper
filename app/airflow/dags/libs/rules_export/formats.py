@@ -14,6 +14,7 @@ import io
 import json
 import logging
 from collections.abc import Hashable, Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -167,7 +168,8 @@ def rules_to_json_v2(
     value_mapped = {
         (mapping["source_table"], mapping["omop_field"])
         for mapping in field_mappings
-        if mapping.get("map_values")
+        # A note_nlp table's term column keeps its usual rules
+        if mapping.get("map_values") and mapping["omop_field"] != TERM_CONCEPT_FIELD
     }
     value_rules = [
         rule
@@ -345,6 +347,11 @@ def rules_to_json_v2(
 NOTE_TABLE = "note"
 NOTE_KEY_FIELD = "note_id"
 NOTE_NLP_TABLE = "note_nlp"
+NOTE_NLP_ROLE = "note_nlp"  # the Scan Report Table role, rather than the OMOP table
+# The note_nlp field for when the NLP system ran, exported with nlp_date
+NLP_DATE_FIELD = "nlp_datetime"
+# The note_nlp field holding each term's concept
+TERM_CONCEPT_FIELD = "note_nlp_concept_id"
 # The note_nlp field holding each term's text, required like note_id
 NOTE_NLP_TERM_TEXT_FIELD = "lexical_variant"
 
@@ -381,6 +388,9 @@ def add_table_level_mappings(
       mapping and filled from the other field mappings.
     - note_nlp tables: field mappings and constants on the note_nlp block built
       from the table's concepts, with note_id as a reference to the note table.
+      Its date is when the NLP system ran, and term_exists follows from the
+      table's exclusions. Left out unless it has exclusions (or someone has
+      checked that none are needed) and the rules have notes to refer to.
       Every other block built from the table (e.g. condition_occurrence) gets
       ``derived_from``: its records are only written for rows that give a
       note_nlp record and match none of the table's exclusions, and are linked
@@ -390,7 +400,7 @@ def add_table_level_mappings(
         - tables: rows of source_table, table_role, type_concept_id,
           person_field and date_field (field names, or None), and for note_nlp
           tables source_domain_concept_id, relationship_concept_id and
-          reverse_relationship_concept_id (or None)
+          reverse_relationship_concept_id (or None), and all_terms_apply
         - field_mappings: rows of source_table, omop_field, source_field (a
           field name, or None) and constant_value
         - type_fields: OMOP table -> its *_type_concept_id field
@@ -424,32 +434,24 @@ def add_table_level_mappings(
             clean_name(exclusion["source_field"])
         ] = list(exclusion["excluded_values"])
 
-    for table in tables:
+    # Note tables first: terms are only exported with the notes they refer to
+    for table in sorted(tables, key=lambda t: t["table_role"] == NOTE_NLP_ROLE):
         source_table = clean_name(table["source_table"])
         role = table["table_role"]
-
-        copies: dict[str, str] = {}
-        constants: dict[str, int | str] = {}
-        note_key = None
-        for mapping in mappings_by_table.get(table["source_table"], []):
-            omop_field = mapping["omop_field"]
-            if mapping.get("map_values"):
-                continue  # from value_rules
-            if omop_field == NOTE_KEY_FIELD:
-                note_key = clean_name(mapping["source_field"])
-            elif mapping["source_field"] is not None:
-                copies[omop_field] = clean_name(mapping["source_field"])
-            else:
-                constants[omop_field] = parse_constant(
-                    omop_field, mapping["constant_value"]
-                )
+        mappings = mappings_by_table.get(table["source_table"], [])
 
         if role == "note":
-            if not (note_key and table["person_field"] and table["date_field"]):
+            record = _record_mappings(mappings)
+            if not (
+                record.note_key
+                and "note_text" in record.copies
+                and table["person_field"]
+                and table["date_field"]
+            ):
                 # The caller logs nothing per table, so say why the notes are missing
                 logging.warning(
-                    f"Note table {source_table} needs a person ID, a date event and a "
-                    "note_id field mapping; it is left out of the rules"
+                    f"Note table {source_table} needs a person ID, a date event and "
+                    "note_id and note_text field mappings; it is left out of the rules"
                 )
                 continue
             result.setdefault(NOTE_TABLE, {})[source_table] = {
@@ -461,53 +463,79 @@ def add_table_level_mappings(
                     "source_field": clean_name(table["date_field"]),
                     "dest_field": ["note_datetime"],
                 },
-                "record_key": {"source_field": note_key},
-                "field_mappings": copies,
-                "constant_mappings": constants,
+                "record_key": {"source_field": record.note_key},
+                "field_mappings": record.copies,
+                "constant_mappings": record.constants,
             }
             if value_mappings_by_table.get(source_table):
                 result[NOTE_TABLE][source_table]["value_mappings"] = (
                     value_mappings_by_table[source_table]
                 )
-        elif (
-            role == "note_nlp"
-            and source_table in result.get(NOTE_NLP_TABLE, {})
-            and not (
-                note_key
-                and NOTE_NLP_TERM_TEXT_FIELD in copies | constants
-                and table["person_field"]
-                and table["date_field"]
+        elif role == NOTE_NLP_ROLE:
+            record = _record_mappings(mappings)
+            if not (
+                record.code_lookup or source_table in result.get(NOTE_NLP_TABLE, {})
+            ):
+                continue  # no terms
+            exclusions = exclusions_by_table.get(table["source_table"], {})
+            missing = _missing_for_terms(
+                table, record, exclusions, NOTE_TABLE in result
             )
-        ):
-            # As for notes: without these its note_nlp records can't be written
-            # (or linked to their notes), and its derived records would lose
-            # their exclusions, so the table is left out until it's set up
-            logging.warning(
-                f"Note NLP table {source_table} needs a person ID, a date event and "
-                f"{NOTE_KEY_FIELD} and {NOTE_NLP_TERM_TEXT_FIELD} field mappings; it is "
-                "left out of the rules"
+            if missing:
+                # As for notes: without these its note_nlp records can't be written
+                # (or linked to their notes), or records would be derived from terms
+                # that aren't about the patient, so the table is left out
+                logging.warning(
+                    f"Note NLP table {source_table} needs {', '.join(missing)}; it is "
+                    "left out of the rules"
+                )
+                for blocks in result.values():
+                    blocks.pop(source_table, None)
+                for dest_table in [
+                    name for name, blocks in result.items() if not blocks
+                ]:
+                    del result[dest_table]
+                continue
+
+            # With no concepts mapped in Mapper, the block only holds the lookup
+            block = result.setdefault(NOTE_NLP_TABLE, {}).setdefault(
+                source_table, {"concept_mappings": {}}
             )
-            for blocks in result.values():
-                blocks.pop(source_table, None)
-            for dest_table in [name for name, blocks in result.items() if not blocks]:
-                del result[dest_table]
-            continue
-        elif role == "note_nlp" and source_table in result.get("note_nlp", {}):
-            block = result["note_nlp"][source_table]
-            if note_key:
-                block["references"] = {
-                    NOTE_KEY_FIELD: {"table": NOTE_TABLE, "source_field": note_key}
+            if record.nlp_date_field:
+                block["date_mapping"] = {
+                    "source_field": record.nlp_date_field,
+                    "dest_field": [NLP_DATE_FIELD],
                 }
-            block["field_mappings"] = copies
-            block["constant_mappings"] = constants
+            else:
+                # A fixed date, so no column is copied. Transform still needs a
+                # column to check that the row has a date.
+                block["date_mapping"] = {
+                    "source_field": clean_name(table["date_field"]),
+                    "dest_field": [],
+                }
+            if record.code_lookup:
+                block["code_lookup"] = _code_lookup(
+                    record.code_lookup, table, exclusions, domain_concepts or {}
+                )
+            block["references"] = {
+                NOTE_KEY_FIELD: {"table": NOTE_TABLE, "source_field": record.note_key}
+            }
+            block["field_mappings"] = record.copies
+            block["constant_mappings"] = record.constants
+            if record.joined:
+                block["joined_mappings"] = record.joined
+            # "N" for excluded terms, "Y" for the patient's own
+            block["exclusion_flags"] = {
+                "term_exists": {
+                    "exclude_values": exclusions,
+                    "included": "Y",
+                    "excluded": "N",
+                }
+            }
             if value_mappings_by_table.get(source_table):
                 block["value_mappings"] = value_mappings_by_table[source_table]
             _add_derived_from(
-                result,
-                source_table,
-                table,
-                exclusions_by_table.get(table["source_table"], {}),
-                domain_concepts or {},
+                result, source_table, table, exclusions, domain_concepts or {}
             )
 
         # The table's type concept goes on every record built from it
@@ -518,6 +546,137 @@ def add_table_level_mappings(
                     blocks[source_table].setdefault("constant_mappings", {})[
                         type_field
                     ] = int(table["type_concept_id"])
+
+
+@dataclass
+class _RecordMappings:
+    """A note / note_nlp table's field mappings, by how each is exported"""
+
+    copies: dict[str, str] = field(default_factory=dict)
+    constants: dict[str, int | str] = field(default_factory=dict)
+    # Fields filled from several columns together
+    joined: dict[str, list[str]] = field(default_factory=dict)
+    note_key: str | None = None
+    code_lookup: dict[str, str] | None = None
+    nlp_date_field: str | None = None  # None if the date is fixed, or not set
+
+
+def _record_mappings(mappings: Iterable[Row]) -> _RecordMappings:
+    record = _RecordMappings()
+    columns: dict[str, list[str]] = {}
+    for mapping in mappings:
+        omop_field = mapping["omop_field"]
+        source_field = mapping["source_field"] and clean_name(mapping["source_field"])
+        if mapping.get("map_values"):
+            continue  # from value_rules, or the term column's own rules
+        if omop_field == TERM_CONCEPT_FIELD:
+            if mapping.get("vocabulary_id") and source_field:
+                record.code_lookup = {
+                    "source_field": source_field,
+                    "vocabulary_id": mapping["vocabulary_id"],
+                }
+        elif omop_field == NOTE_KEY_FIELD:
+            record.note_key = source_field
+        elif omop_field == NLP_DATE_FIELD:
+            if source_field:
+                record.nlp_date_field = source_field
+            else:
+                day = mapping["constant_value"]
+                record.constants["nlp_date"] = day
+                record.constants[NLP_DATE_FIELD] = f"{day} 00:00:00"
+        elif source_field:
+            columns.setdefault(omop_field, []).append(source_field)
+        else:
+            record.constants[omop_field] = parse_constant(
+                omop_field, mapping["constant_value"]
+            )
+    for omop_field, source_fields in columns.items():
+        if len(source_fields) == 1:
+            record.copies[omop_field] = source_fields[0]
+        else:
+            record.joined[omop_field] = source_fields
+    return record
+
+
+def _missing_for_terms(
+    table: Row,
+    record: _RecordMappings,
+    exclusions: Mapping[str, list[str]],
+    has_notes: bool,
+) -> list[str]:
+    """What a note_nlp table still needs to be exported (see export_problems in
+    the API's services/table_field_mappings.py)"""
+    needed = {
+        "a person ID": table["person_field"],
+        "a date event": table["date_field"],
+        f"a {NOTE_KEY_FIELD} field mapping": record.note_key,
+        f"a {NOTE_NLP_TERM_TEXT_FIELD} field mapping": NOTE_NLP_TERM_TEXT_FIELD
+        in record.copies,
+        f"an {NLP_DATE_FIELD} field mapping": record.nlp_date_field
+        or NLP_DATE_FIELD in record.constants,
+        "exclusions, or a check that none are needed": exclusions
+        or table.get("all_terms_apply"),
+        "a note table": has_notes,
+    }
+    return [name for name, value in needed.items() if not value]
+
+
+def without_note_records(
+    rules: Iterable[Row], note_nlp_tables: Iterable[str]
+) -> list[Row]:
+    """
+    The rules JSON v1 can hold. It has no way to give a note's text or its terms'
+    exclusions, so note and note_nlp records are left out, as is everything from a
+    note_nlp table: its negated terms would become the patient's conditions.
+    """
+    note_nlp_tables = set(note_nlp_tables)
+    return [
+        rule
+        for rule in rules
+        if rule["dest_table"] not in (NOTE_TABLE, NOTE_NLP_TABLE)
+        and rule["source_table"] not in note_nlp_tables
+    ]
+
+
+def _code_lookup(
+    lookup: dict[str, str],
+    table: Row,
+    exclusions: dict[str, list[str]],
+    domain_concepts: Mapping[str, int],
+) -> dict[str, Any]:
+    """
+    A note_nlp block's ``code_lookup``: the column holding each term's code and
+    its vocabulary, for Transform to find each code's concepts, and what it
+    needs to write the records derived from them (person, date, type concept,
+    exclusions and fact_relationship link), as Mapper has no rules for them.
+    """
+    derived: dict[str, Any] = {
+        "person_id_mapping": {
+            "source_field": clean_name(table["person_field"]),
+            "dest_field": "person_id",
+        },
+        "date_mapping": {"source_field": clean_name(table["date_field"])},
+    }
+    if table["type_concept_id"] is not None:
+        derived["type_concept_id"] = int(table["type_concept_id"])
+    if exclusions:
+        derived["exclude_values"] = exclusions
+    link_ids = [
+        table.get("source_domain_concept_id"),
+        table.get("relationship_concept_id"),
+        table.get("reverse_relationship_concept_id"),
+    ]
+    if all(link_ids):
+        derived["fact_relationship"] = {
+            "domain_concept_ids": {
+                dest_table: int(concept)
+                for dest_table, concept in domain_concepts.items()
+            },
+            "source_domain_concept_id": int(link_ids[0]),
+            "relationship_concept_id": int(link_ids[1]),
+            "reverse_relationship_concept_id": int(link_ids[2]),
+        }
+    return {**lookup, "derived_records": derived}
 
 
 def _add_derived_from(

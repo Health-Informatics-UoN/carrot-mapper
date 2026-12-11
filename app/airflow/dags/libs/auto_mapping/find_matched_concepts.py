@@ -2,6 +2,10 @@ import logging
 
 from airflow.exceptions import AirflowException
 from libs.db import pg_hook
+from libs.queries import (
+    drop_value_mapped_conflicts_query,
+    locked_columns_query,
+)
 from libs.utils import (
     JobStageType,
     StageStatusType,
@@ -106,7 +110,7 @@ def find_matched_concepts(**kwargs) -> None:
             # data dictionary is user-typed, so e.g. "drug" must match OMOP's "Drug").
             # When more than one concept shares the same name in the domain,
             # deterministically keep the lowest concept_id.
-            find_matched_concepts_query = """
+            find_matched_concepts_query = f"""
             INSERT INTO temp_matched_concepts_%(table_id)s (sr_value_id, standard_concept_id)
             SELECT DISTINCT ON (sr_value.id)
                 sr_value.id AS sr_value_id,
@@ -118,6 +122,7 @@ def find_matched_concepts(**kwargs) -> None:
                 std_concept.standard_concept = 'S' AND
                 std_concept.invalid_reason IS NULL
             WHERE sr_value.scan_report_field_id = %(sr_field_id)s
+            AND sr_value.scan_report_field_id NOT IN ({locked_columns_query})
             ORDER BY sr_value.id, std_concept.concept_id;
             """
             try:
@@ -163,7 +168,15 @@ def create_matched_concepts(**kwargs) -> None:
         scan_report_id = validated_params["scan_report_id"]
         table_id = validated_params["table_id"]
 
-        create_concept_query = """
+        # A value of a column filling one concept field (e.g. note_class_concept_id)
+        # only takes a concept if it has none and the choice is clear
+        create_concept_query = (
+            drop_value_mapped_conflicts_query(
+                "temp_matched_concepts_%(table_id)s",
+                "sr_value_id",
+                "standard_concept_id",
+            )
+            + """
             -- Insert matched concepts for field values (only if they don't already exist)
             INSERT INTO mapping_scanreportconcept (
                 created_at,
@@ -198,6 +211,7 @@ def create_matched_concepts(**kwargs) -> None:
                 )
             );
             """
+        )
         try:
             pg_hook.run(create_concept_query, parameters={"table_id": table_id})
             logging.info("Successfully created matched concepts")

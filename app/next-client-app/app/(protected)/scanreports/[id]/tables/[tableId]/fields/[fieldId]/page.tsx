@@ -3,12 +3,15 @@ import {
   getScanReportPermissions,
   getScanReportTable,
   getScanReportValuesV3,
+  getTableFieldMappings,
 } from "@/api/scanreports";
 import { objToQuery } from "@/lib/client-utils";
-import { columns } from "./columns";
+import { columns, readOnlyColumns } from "./columns";
 import { ConceptDataTableV3 } from "@/components/concepts/ConceptDataTableV3";
 import { TableBreadcrumbs } from "@/components/scanreports/TableBreadcrumbs";
 import { ConceptDataFilter } from "@/components/concepts/ConceptDataFilter";
+import { ColumnUseInfo } from "@/components/scanreports/ColumnUseInfo";
+import { isNoteRole } from "@/constants/note-fields";
 
 interface ScanReportsValueProps {
   params: Promise<{
@@ -53,18 +56,35 @@ export default async function ScanReportsValue(props: ScanReportsValueProps) {
     variant: "field",
   });
 
+  // On note and note_nlp tables, what the column is used for decides whether its
+  // values can be mapped
+  const noteTable = isNoteRole(table.table_role);
+  const fieldMappings = noteTable
+    ? await getTableFieldMappings(id, tableId)
+    : null;
+  const column = fieldMappings?.columns.find(
+    ({ id: columnId }) => columnId.toString() === fieldId,
+  );
+  const canMap = !noteTable || !!column?.takes_concepts;
+
   return (
     <div>
-      <div className="flex justify-between items-center">
-        {breadcrumbs}
-      </div>
+      <div className="flex justify-between items-center">{breadcrumbs}</div>
+      {column && fieldMappings && (
+        <ColumnUseInfo
+          scanReportId={id}
+          table={table}
+          column={column}
+          fieldMappings={fieldMappings}
+        />
+      )}
       <div>
         <ConceptDataTableV3
           count={scanReportsValues.count}
           canEdit={canEdit}
           scanReportsData={scanReportsValues.results}
           defaultPageSize={defaultPageSize}
-          columns={columns}
+          columns={canMap ? columns : readOnlyColumns}
           tableId={tableId}
           scanReportId={id}
           Filter={filter}
