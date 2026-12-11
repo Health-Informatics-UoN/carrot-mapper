@@ -24,7 +24,7 @@ def remove_field_mappings(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("mapping", "0027_scanreportfield_map_to_concepts"),
+        ("mapping", "0026_scanreportfield_map_to_concepts"),
     ]
 
     operations = [

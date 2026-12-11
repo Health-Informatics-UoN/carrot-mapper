@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("mapping", "0026_scanreporttablefieldmapping_vocabulary_id"),
+        ("mapping", "0025_scanreporttablefieldmapping_vocabulary_id"),
     ]
 
     operations = [
