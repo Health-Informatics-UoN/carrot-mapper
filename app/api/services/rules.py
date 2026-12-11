@@ -31,7 +31,10 @@ NO_MATCHING_CONCEPT_ID = 0
 # would produce multiple Person records for what must be a single, unique person.
 PERSON_DOMAINS = {"gender", "race", "ethnicity"}
 
-# allowed tables
+# The OMOP tables a concept's domain can give records in (see
+# _find_destination_table). Note and note_nlp records aren't found from a
+# concept's domain: they come from the table's role and field mappings, so
+# neither table is listed here or in m_date_field_mapper.
 m_allowed_tables = [
     "person",
     "measurement",
@@ -42,7 +45,6 @@ m_allowed_tables = [
     "device_exposure",
     "specimen",
     "death",
-    "note_nlp",
 ]
 
 # look up of date-events in all the allowed (destination) tables

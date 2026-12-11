@@ -1,4 +1,8 @@
 """
+- ScanReportTableFieldMapping.vocabulary_id: a note_nlp table's term column can
+  hold codes of a vocabulary, looked up by Carrot Transform.
+- ScanReportField.map_to_concepts: a note table's column whose concepts make
+  records, as on a standard table.
 - NlpLinkSettings.all_terms_apply: someone checked that no terms need excluding.
 - Several columns can fill one note_nlp field (term_modifiers).
 - Field mappings can no longer set note_event_id and note_event_field_concept_id
@@ -24,10 +28,24 @@ def remove_field_mappings(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("mapping", "0026_scanreportfield_map_to_concepts"),
+        ("mapping", "0024_nlp_tables"),
     ]
 
     operations = [
+        migrations.AddField(
+            model_name="scanreporttablefieldmapping",
+            name="vocabulary_id",
+            field=models.CharField(blank=True, max_length=20, null=True),
+        ),
+        migrations.AddField(
+            model_name="scanreportfield",
+            name="map_to_concepts",
+            field=models.BooleanField(
+                db_default=False,
+                default=False,
+                help_text="On a note table: concepts on this column make records, as on a standard table",
+            ),
+        ),
         migrations.AddField(
             model_name="nlplinksettings",
             name="all_terms_apply",
