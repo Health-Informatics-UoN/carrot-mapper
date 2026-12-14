@@ -19,7 +19,9 @@ export async function getVocabulariesList(
   }
 }
 
-// Every vocabulary loaded in Mapper: the list is paginated (at most 50 a page)
+// Every vocabulary loaded in Mapper. fetchAllPages follows the API's pages until
+// there's no next one, so none are skipped; 50 is the API's largest page size,
+// which keeps the number of requests down.
 export async function getAllVocabularies(): Promise<Vocabulary[]> {
   try {
     return await fetchAllPages<Vocabulary>(fetchKeys.list("page_size=50"));

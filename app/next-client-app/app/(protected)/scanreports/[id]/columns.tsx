@@ -9,7 +9,13 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import CopyButton from "@/components/core/CopyButton";
 import { Badge } from "@/components/ui/badge";
-import { NOTE_ROLE_LABELS, isNoteRole } from "@/constants/note-fields";
+import { NOTE_ROLE_LABELS } from "@/constants/note-fields";
+
+// Tables that aren't mapped the standard way are badged, so they stand out
+const ROLE_BADGES: Partial<Record<TableRole, string>> = {
+  death: "Death table",
+  ...NOTE_ROLE_LABELS,
+};
 
 export const columns: ColumnDef<ScanReportTable>[] = [
   {
@@ -29,9 +35,9 @@ export const columns: ColumnDef<ScanReportTable>[] = [
             </Button>
           </Link>
           <CopyButton textToCopy={name} />
-          {isNoteRole(table_role) && (
+          {ROLE_BADGES[table_role] && (
             <Badge variant="secondary" className="ml-2">
-              {NOTE_ROLE_LABELS[table_role]}
+              {ROLE_BADGES[table_role]}
             </Badge>
           )}
         </div>

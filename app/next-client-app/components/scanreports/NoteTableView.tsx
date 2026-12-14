@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, Settings } from "lucide-react";
 import AddConceptV3 from "@/components/concepts/AddConceptV3";
@@ -16,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { RequiredIndicator } from "@/components/ui/required-indicator";
 import { NOTE_ROLE_LABELS, noteFieldLabel } from "@/constants/note-fields";
 import { ColumnUseMenu } from "./ColumnUseMenu";
-import { EditButton } from "./EditButton";
 import { FixedValues } from "./FixedValues";
 import { PatientTermsCard } from "./PatientTermsCard";
 
@@ -229,21 +227,6 @@ export function NoteTableView({
               valuesPage={`/scanreports/${srId}/tables/${tableId}/fields/${id}`}
             />
           </div>
-        );
-      },
-    },
-    {
-      id: "edit",
-      header: "",
-      cell: function EditCell({ row }) {
-        const path = usePathname();
-        return (
-          <EditButton
-            prePath={path}
-            fieldID={row.original.id}
-            type="field"
-            permissions={canEditTable ? ["CanEdit"] : []}
-          />
         );
       },
     },
