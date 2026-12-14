@@ -337,7 +337,7 @@ function RoleChangeNotice({ from, to }: { from: TableRole; to: TableRole }) {
     return null;
   }
   return (
-    <Alert className="mt-2">
+    <Alert className="mt-2 bg-destructive/10 border-destructive/20" variant="destructive">
       <AlertDescription>
         {isNoteRole(from) && (
           <p>
