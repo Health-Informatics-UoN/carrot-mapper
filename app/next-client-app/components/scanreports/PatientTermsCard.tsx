@@ -56,7 +56,7 @@ export function PatientTermsCard({
       const result = await updateTableNlpSettings(scanReportId, tableId, input);
       if (result.errorMessage || !result.data) {
         toast.error(
-          `Which terms to leave out wasn't saved. ${result.errorMessage}`,
+          `Domain record exclusions weren't saved. ${result.errorMessage}`,
         );
         return;
       }
@@ -64,8 +64,8 @@ export function PatientTermsCard({
       setEditing(false);
       toast.success(
         input.all_terms_apply
-          ? "Every term counts as the patient's"
-          : "Terms to leave out saved",
+          ? "No exclusions — all terms will generate domain records"
+          : "Domain record exclusions saved",
       );
     });
 
@@ -74,8 +74,8 @@ export function PatientTermsCard({
       <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
         <span className="font-medium">
           {settings.all_terms_apply
-            ? "Every term is about the patient"
-            : "Not the patient's, so left out:"}
+            ? "No exclusions — all terms generate domain records"
+            : "Excluded from domain records when:"}
         </span>
         {settings.exclusions.map((exclusion) => (
           <span key={exclusion.source_field}>
@@ -116,13 +116,17 @@ export function PatientTermsCard({
       <CardHeader>
         <div className="flex items-center">
           <CardTitle className="text-xl">
-            Which terms are about the patient? <RequiredIndicator />
+            Exclude terms from domain records <RequiredIndicator />
           </CardTitle>
           <Tooltips
-            content="Some terms are negated (“no chest pain”) or about someone else (“mother had diabetes”). Choose the values that show this, so they aren't recorded as the patient's own conditions."
+            content="Select columns and values that indicate an NLP mention should not generate an OMOP domain record (e.g. condition, procedure, or measurement) — such as negation, non-patient experiencer (e.g. family history), or uncertain/hypothetical status. Excluded rows are still kept in note_nlp."
             side="right"
           />
         </div>
+        <p className="text-sm text-muted-foreground">
+          Choose columns and values (e.g. negation or family history) that
+          should not create patient domain records.
+        </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {draft.map((row) => (
@@ -168,7 +172,7 @@ export function PatientTermsCard({
           >
             <SelectTrigger
               className="w-64"
-              aria-label="Add a column that shows which terms to leave out"
+              aria-label="Add a column that indicates which terms to exclude from domain records"
             >
               <SelectValue
                 placeholder={
@@ -208,7 +212,7 @@ export function PatientTermsCard({
                 onClick={() => save({ all_terms_apply: true })}
                 disabled={!canEdit || saving}
               >
-                Every term is about the patient
+                No exclusions needed
               </Button>
             </>
           )}
@@ -286,12 +290,12 @@ function ExcludedValues({
   return (
     <div
       role="group"
-      aria-label={`Leave out terms by ${row.source_field_name}`}
+      aria-label={`Exclude terms from domain records by ${row.source_field_name}`}
       className="flex flex-col gap-2 rounded-lg border p-3"
     >
       <div className="flex items-center gap-2 text-sm">
         <span>
-          Leave out terms where{" "}
+          Exclude from domain records when{" "}
           <span className="font-semibold">{row.source_field_name}</span> is
         </span>
         <Button

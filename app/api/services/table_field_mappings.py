@@ -186,10 +186,10 @@ def export_problems(table) -> list[dict]:
         if not terms_reviewed(table):
             add(
                 "terms",
-                "It isn't set which terms are about the patient. Terms that are "
-                "negated, or about a relative, would otherwise become the patient's "
-                "conditions. Choose which to leave out, or confirm that every term is "
-                "about the patient.",
+                "Domain record exclusions aren't configured. Negated, non-patient, or "
+                "uncertain mentions would otherwise generate patient domain records "
+                "(such as conditions). Select values to exclude, or confirm that no "
+                "exclusions are needed.",
             )
         if not note_table_ready(table.scan_report_id):
             add(
@@ -270,7 +270,7 @@ def left_out_note_tables(scan_report_id: int) -> str | None:
         f"{', '.join(names)} ({why})"
         for names, why in (
             (incomplete, "some required fields are incomplete"),
-            (unreviewed, "it isn't set which terms are about the patient"),
+            (unreviewed, "domain record exclusions aren't configured"),
             (unmapped, "no term codes are mapped to concepts yet"),
             (no_notes, "no Note table is ready for their terms"),
         )

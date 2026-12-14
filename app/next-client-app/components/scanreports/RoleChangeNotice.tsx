@@ -22,7 +22,7 @@ export function RoleChangeNotice({
           <p>
             What you chose for each column
             {from === "note_nlp"
-              ? ", any fixed values and which terms are about the patient "
+              ? ", any fixed values and domain-record exclusions "
               : " and any fixed values "}
             will be cleared when you save.
           </p>

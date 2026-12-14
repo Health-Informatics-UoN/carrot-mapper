@@ -1951,7 +1951,7 @@ class TestLeftOutNoteTables(NoteTablesTestBase):
         self.assertEqual(
             left_out_note_tables(self.scan_report.id),
             "These note tables are left out of the rules until they're finished: "
-            "nlp.csv (it isn't set which terms are about the patient).",
+            "nlp.csv (domain record exclusions aren't configured).",
         )
         NlpLinkSettings.objects.create(scan_report_table=self.nlp, all_terms_apply=True)
         self.assertIsNone(left_out_note_tables(self.scan_report.id))

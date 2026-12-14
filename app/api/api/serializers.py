@@ -1335,7 +1335,7 @@ class NlpSettingsSerializer(serializers.Serializer):
     def validate(self, data):
         if data.get("all_terms_apply") and data.get("exclusions"):
             raise serializers.ValidationError(
-                "Either every term is about the patient, or some are excluded."
+                "Cannot both set exclusions and mark that no exclusions are needed."
             )
         given = [name for name in self.LINK_FIELDS if name in data]
         if given and len(given) < len(self.LINK_FIELDS):

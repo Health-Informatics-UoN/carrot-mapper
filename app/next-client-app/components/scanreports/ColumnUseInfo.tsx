@@ -23,7 +23,13 @@ export function ColumnUseInfo({
   );
   const labels = [
     ...(column.setting ? [SETTING_LABELS[column.setting]] : []),
-    ...uses.map((use) => noteFieldLabel(table.table_role, use.omop_field)),
+    ...uses.map((use) =>
+      noteFieldLabel(
+        table.table_role,
+        use.omop_field,
+        use.vocabulary_id ? "vocabulary" : use.map_values ? "values" : "copy",
+      ),
+    ),
     ...(column.map_to_concepts ? ["Map to concepts"] : []),
   ];
 

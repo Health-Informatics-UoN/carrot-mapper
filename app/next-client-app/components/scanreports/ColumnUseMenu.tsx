@@ -21,11 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { NOTE_FIELDS } from "@/constants/note-fields";
+import { type FieldUseHow, noteFieldMeta } from "@/constants/note-fields";
 
 // How a column fills an OMOP field: copied as it is, through the concepts its
 // values are mapped to, or as a vocabulary's codes that Transform looks up
-type How = "copy" | "values" | "vocabulary";
+type How = FieldUseHow;
 // A choice in the menu: one of those ways for one field, or "records": its
 // concepts make records of their own, as on a standard table
 type Choice = `${How}:${string}` | "records";
@@ -88,8 +88,10 @@ export function ColumnUseMenu({
     if (choice === "records") {
       return "Map to concepts";
     }
-    const field = choice.slice(choice.indexOf(":") + 1);
-    return NOTE_FIELDS[role][field]?.label ?? field;
+    const sep = choice.indexOf(":");
+    const how = choice.slice(0, sep) as How;
+    const field = choice.slice(sep + 1);
+    return noteFieldMeta(role, field, how).label;
   };
 
   const save = (next: Choice[], vocabularyId: string) =>
@@ -145,15 +147,6 @@ export function ColumnUseMenu({
       (c) => !(CONCEPT_CHOICE.test(choice) && CONCEPT_CHOICE.test(c)),
     );
     next.push(choice);
-    // The type as it is in the source data belongs with its concept, so it's
-    // ticked too. It can be unticked.
-    if (
-      choice === "values:note_class_concept_id" &&
-      !next.includes("copy:note_source_value") &&
-      !mappings.some((m) => m.omop_field === "note_source_value")
-    ) {
-      next.push("copy:note_source_value");
-    }
     setDraft(next);
   };
 
@@ -169,7 +162,7 @@ export function ColumnUseMenu({
 
   const item = (how: How, spec: TableFieldSpec) => {
     const choice: Choice = `${how}:${spec.omop_field}`;
-    const { help } = NOTE_FIELDS[role][spec.omop_field] ?? { help: "" };
+    const { help } = noteFieldMeta(role, spec.omop_field, how);
     const taken = takenFrom(spec);
     return (
       <DropdownMenuCheckboxItem
@@ -190,6 +183,9 @@ export function ColumnUseMenu({
                 </>
               )}
             </span>
+            <code className="text-[11px] text-muted-foreground">
+              {spec.omop_field}
+            </code>
             {taken && (
               <span className="text-xs text-muted-foreground">
                 now from {taken}
@@ -202,20 +198,19 @@ export function ColumnUseMenu({
     );
   };
 
+  const conceptItems = fields.flatMap((f) => [
+    ...(f.vocabulary ? [item("vocabulary", f)] : []),
+    ...(f.values ? [item("values", f)] : []),
+  ]);
+
   const groups: { title: string; items: React.ReactNode[] }[] = [
     {
-      title: "Copy the column to",
+      title: "Copy column value to",
       items: fields.filter((f) => f.source).map((f) => item("copy", f)),
     },
     {
-      title: "Look up its codes in a vocabulary for",
-      items: fields
-        .filter((f) => f.vocabulary)
-        .map((f) => item("vocabulary", f)),
-    },
-    {
-      title: "Map its values to concepts for",
-      items: fields.filter((f) => f.values).map((f) => item("values", f)),
+      title: "Map to OMOP concepts",
+      items: conceptItems,
     },
   ].filter((group) => group.items.length);
 
@@ -239,7 +234,7 @@ export function ColumnUseMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="max-h-(--radix-dropdown-menu-content-available-height) w-80 overflow-y-auto"
+          className="max-h-(--radix-dropdown-menu-content-available-height) w-96 overflow-y-auto"
         >
           {groups.map((group, index) => (
             <div key={group.title}>

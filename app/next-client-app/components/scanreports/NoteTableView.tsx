@@ -177,7 +177,7 @@ export function NoteTableView({
                   key={exclusion.source_field}
                   className="text-xs text-muted-foreground"
                 >
-                  Terms left out when it&apos;s{" "}
+                  Excluded from domain records when{" "}
                   {exclusion.excluded_values.join(", ")}
                 </span>
               ))}
@@ -269,7 +269,7 @@ export function NoteTableView({
           <span className="flex items-center text-muted-foreground">
             Required
             <Tooltips
-              content={`Choose the column for each one under Used for.${role === "note_nlp" ? " If every row was processed on the same date, you can add Date processed as a fixed value." : ""} Person ID and Date Event are in Configure Table.`}
+              content={`Choose the column for each one under Used for.${role === "note_nlp" ? ` If every row was processed on the same date, you can add ${noteFieldLabel("note_nlp", "nlp_datetime")} as a fixed value.` : ""} Person ID and Date Event are in Configure Table.`}
             />
           </span>
           {missing.map((name) => (
