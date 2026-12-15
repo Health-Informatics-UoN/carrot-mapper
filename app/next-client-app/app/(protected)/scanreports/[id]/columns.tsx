@@ -8,6 +8,14 @@ import { FindGeneralStatus, DivideJobs } from "@/components/jobs/JobUtils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import CopyButton from "@/components/core/CopyButton";
+import { Badge } from "@/components/ui/badge";
+import { NOTE_ROLE_LABELS } from "@/constants/note-fields";
+
+// Tables that aren't mapped the standard way are badged, so they stand out
+const ROLE_BADGES: Partial<Record<TableRole, string>> = {
+  death: "Death table",
+  ...NOTE_ROLE_LABELS,
+};
 
 export const columns: ColumnDef<ScanReportTable>[] = [
   {
@@ -18,7 +26,7 @@ export const columns: ColumnDef<ScanReportTable>[] = [
     enableHiding: true,
     enableSorting: true,
     cell: ({ row }) => {
-      const { scan_report, id, name } = row.original;
+      const { scan_report, id, name, table_role } = row.original;
       return (
         <div>
           <Link href={`/scanreports/${scan_report}/tables/${id}`}>
@@ -27,6 +35,11 @@ export const columns: ColumnDef<ScanReportTable>[] = [
             </Button>
           </Link>
           <CopyButton textToCopy={name} />
+          {ROLE_BADGES[table_role] && (
+            <Badge variant="secondary" className="ml-2">
+              {ROLE_BADGES[table_role]}
+            </Badge>
+          )}
         </div>
       );
     }

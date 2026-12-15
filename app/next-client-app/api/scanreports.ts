@@ -11,6 +11,20 @@ const fetchKeys = {
   permissions: (id: string) => `v2/scanreports/${id}/permissions/`,
   table: (scanReportId: string | number, tableId: string | number) =>
     `v2/scanreports/${scanReportId}/tables/${tableId}/`,
+  tableFieldMappings: (
+    scanReportId: string | number,
+    tableId: string | number,
+  ) => `v2/scanreports/${scanReportId}/tables/${tableId}/field-mappings/`,
+  columnUses: (
+    scanReportId: string | number,
+    tableId: string | number,
+    fieldId: number,
+  ) =>
+    `v2/scanreports/${scanReportId}/tables/${tableId}/fields/${fieldId}/uses/`,
+  noteTables: (scanReportId: string | number) =>
+    `v2/scanreports/${scanReportId}/note-tables/`,
+  tableNlpSettings: (scanReportId: string | number, tableId: string | number) =>
+    `v2/scanreports/${scanReportId}/tables/${tableId}/nlp-settings/`,
   tables: (scanReportId: string, filter?: string) =>
     `v2/scanreports/${scanReportId}/tables/?${filter}`,
   jobs: (scanReportId: string | number, stage?: string) =>
@@ -177,6 +191,106 @@ export async function updateScanReportTable(
       body: JSON.stringify(data),
     });
     revalidatePath(`/scanreports/${scanReportId}/`);
+  } catch (error: any) {
+    return { errorMessage: error.message };
+  }
+}
+
+export async function getNoteTables(
+  scanReportId: string | number,
+): Promise<NoteTableSummary[]> {
+  try {
+    return await request<NoteTableSummary[]>(
+      fetchKeys.noteTables(scanReportId),
+    );
+  } catch (error) {
+    console.warn("Failed to fetch note tables.");
+    return [];
+  }
+}
+
+// What a note / note_nlp table's columns are used for, and its fixed values
+export async function getTableFieldMappings(
+  scanReportId: string | number,
+  tableId: string | number,
+): Promise<TableFieldMappings | null> {
+  try {
+    return await request<TableFieldMappings>(
+      fetchKeys.tableFieldMappings(scanReportId, tableId),
+    );
+  } catch (error) {
+    console.warn("Failed to fetch table field mappings.");
+    return null;
+  }
+}
+
+export async function updateColumnUses(
+  scanReportId: string | number,
+  tableId: string | number,
+  fieldId: number,
+  uses: ColumnUsesInput,
+): Promise<{ errorMessage?: string }> {
+  try {
+    await request(fetchKeys.columnUses(scanReportId, tableId, fieldId), {
+      method: "PUT",
+      headers: { "Content-type": "application/json" },
+      body: JSON.stringify(uses),
+    });
+    revalidatePath(`/scanreports/${scanReportId}/tables/${tableId}`, "layout");
+    return {};
+  } catch (error: any) {
+    return { errorMessage: error.message };
+  }
+}
+
+export async function updateFixedValues(
+  scanReportId: string | number,
+  tableId: string | number,
+  values: FixedValueInput[],
+): Promise<{ errorMessage?: string }> {
+  try {
+    await request(fetchKeys.tableFieldMappings(scanReportId, tableId), {
+      method: "PATCH",
+      headers: { "Content-type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    revalidatePath(`/scanreports/${scanReportId}/tables/${tableId}`, "layout");
+    return {};
+  } catch (error: any) {
+    return { errorMessage: error.message };
+  }
+}
+
+export async function getTableNlpSettings(
+  scanReportId: string | number,
+  tableId: string | number,
+): Promise<NlpSettings | null> {
+  try {
+    return await request<NlpSettings>(
+      fetchKeys.tableNlpSettings(scanReportId, tableId),
+    );
+  } catch (error) {
+    console.warn("Failed to fetch table NLP settings.");
+    return null;
+  }
+}
+
+export async function updateTableNlpSettings(
+  scanReportId: string | number,
+  tableId: string | number,
+  settings: NlpSettingsInput,
+): Promise<{ data?: NlpSettings; errorMessage?: string }> {
+  try {
+    const data = await request<NlpSettings>(
+      fetchKeys.tableNlpSettings(scanReportId, tableId),
+      {
+        method: "PUT",
+        headers: { "Content-type": "application/json" },
+        body: JSON.stringify(settings),
+      },
+    );
+    revalidatePath(`/scanreports/${scanReportId}/tables/${tableId}`, "layout");
+    return { data };
   } catch (error: any) {
     return { errorMessage: error.message };
   }

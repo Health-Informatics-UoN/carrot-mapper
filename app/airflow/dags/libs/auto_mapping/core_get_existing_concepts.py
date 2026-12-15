@@ -3,6 +3,7 @@ import logging
 from libs.db import pg_hook
 from libs.queries import (
     create_existing_concepts_table_query,
+    drop_locked_column_concepts_query,
     find_existing_concepts_query,
     find_source_field_id_query,
 )
@@ -70,7 +71,9 @@ def find_existing_concepts(**kwargs) -> None:
 
     try:
         pg_hook.run(
-            find_existing_concepts_query + find_source_field_id_query,
+            find_existing_concepts_query
+            + find_source_field_id_query
+            + drop_locked_column_concepts_query,
             parameters={"table_id": table_id, "scan_report_id": scan_report_id},
         )
         logging.info("Successfully found existing concepts")
