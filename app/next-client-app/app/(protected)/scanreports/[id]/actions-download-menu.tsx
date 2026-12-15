@@ -22,7 +22,11 @@ export function ActionsDownloadMenu({ scanreportId }: Props) {
     const resp = await requestFile(Number(scanreportId), fileType);
     if (resp.success) {
       router.push(`/scanreports/${scanreportId}/downloads`);
-      toast.success("File requested.");
+      if (resp.warning) {
+        toast.warning(`File requested. ${resp.warning}`, { duration: 15000 });
+      } else {
+        toast.success("File requested.");
+      }
     } else {
       toast.error(`Error downloading file: ${resp.errorMessage}`);
     }

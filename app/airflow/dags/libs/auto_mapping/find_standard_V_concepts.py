@@ -2,6 +2,10 @@ import logging
 
 from airflow.exceptions import AirflowException
 from libs.db import pg_hook
+from libs.queries import (
+    drop_value_mapped_conflicts_query,
+    locked_columns_query,
+)
 from libs.utils import (
     JobStageType,
     StageStatusType,
@@ -111,12 +115,13 @@ def find_standard_concepts(**kwargs) -> None:
             # Insert data for each field-vocabulary pair
             # MATERIALIZED makes the planner start from the field's few values. Without it,
             # stale OMOP stats can make it scan every 'Maps to' relationship first (minutes vs ms).
-            find_standard_concepts_query = """
+            find_standard_concepts_query = f"""
             INSERT INTO temp_standard_concepts_%(table_id)s (sr_value_id, source_concept_id, standard_concept_id)
             WITH sr_value AS MATERIALIZED (
                 SELECT id, value
                 FROM mapping_scanreportvalue
                 WHERE scan_report_field_id = %(sr_field_id)s
+                AND scan_report_field_id NOT IN ({locked_columns_query})
             )
             SELECT
                 sr_value.id AS sr_value_id,
@@ -193,7 +198,15 @@ def create_standard_concepts(**kwargs) -> None:
 
         # source_concept_id keeps the concept the value's code was looked up as in the
         # source vocabulary, so <domain>_source_concept_id rules can use it (#1006)
-        create_concept_query = """
+        # A value of a column filling one concept field (e.g. note_class_concept_id)
+        # only takes a concept if it has none and the choice is clear
+        create_concept_query = (
+            drop_value_mapped_conflicts_query(
+                "temp_standard_concepts_%(table_id)s",
+                "sr_value_id",
+                "standard_concept_id",
+            )
+            + """
             -- Insert standard concepts for field values (only if they don't already exist)
             INSERT INTO mapping_scanreportconcept (
                 created_at,
@@ -237,6 +250,7 @@ def create_standard_concepts(**kwargs) -> None:
                 WHERE app_label = 'mapping' AND model = 'scanreportvalue'
             );
             """
+        )
         try:
             pg_hook.run(create_concept_query, parameters={"table_id": table_id})
             logging.info("Successfully created standard concepts")

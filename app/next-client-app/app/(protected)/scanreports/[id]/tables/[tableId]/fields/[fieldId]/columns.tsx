@@ -154,3 +154,27 @@ export const columns = (
 
   return baseColumns;
 };
+
+// For a column whose values can't be mapped (on note and note_nlp tables): the
+// values as plain text. No links or suggestions either, as those send the value
+// to other services and it may be a note's text.
+export const readOnlyColumns = (
+  ...args: Parameters<typeof columns>
+): ColumnDef<ScanReportValueV3>[] =>
+  columns(...args)
+    .filter(({ id }) => id !== "Concepts" && id !== "Add Concept")
+    .map((column) =>
+      column.id === "Value"
+        ? {
+            ...column,
+            cell: ({ row }) => (
+              <div className="flex items-center gap-1">
+                <span className="max-w-3xl whitespace-pre-wrap">
+                  {row.original.value}
+                </span>
+                <CopyButton textToCopy={row.original.value} />
+              </div>
+            ),
+          }
+        : column,
+    );

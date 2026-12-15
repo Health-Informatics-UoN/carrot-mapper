@@ -35,6 +35,9 @@ export const enableRegistrySssomUploads = env(
   "NEXT_PUBLIC_ENABLE_REGISTRY_SSSOM_UPLOADS",
 );
 
+// Note and Note NLP table roles; off until enabled via env.
+export const enableNoteTables = env("NEXT_PUBLIC_ENABLE_NOTE_TABLES");
+
 export const registryContactEmail = env("NEXT_PUBLIC_REGISTRY_CONTACT_EMAIL");
 
 // Re-export MAX_FILE_SIZE_BYTES from config.js
