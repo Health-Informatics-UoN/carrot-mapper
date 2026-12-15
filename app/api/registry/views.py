@@ -539,6 +539,28 @@ class MappingQuerysetMixin:
     ]
     ordering = ["id"]
 
+    def list(self, request, *args, **kwargs):
+        """
+        Pick the page's ids first, then load just those rows with their
+        relations.
+
+        The full select_related() join is nine relations, past Postgres's
+        join_collapse_limit, so with it in the filtering query the planner
+        can't reorder the joins and often builds the join for every published
+        mapping before filtering or sorting (seconds for a label search or a
+        sort by set title). Choosing ids needs only the joins the filters
+        and ordering use.
+        """
+        queryset = self.filter_queryset(self.get_queryset())
+        page_ids = self.paginate_queryset(queryset.values_list("pk", flat=True))
+        if page_ids is None:
+            page_ids = list(queryset.values_list("pk", flat=True))
+        rows = self.with_related(Mapping.objects.filter(pk__in=page_ids)).in_bulk()
+        data = self.get_serializer([rows[pk] for pk in page_ids], many=True).data
+        if self.paginator is None:
+            return Response(data)
+        return self.get_paginated_response(data)
+
     @staticmethod
     def with_related(qs):
         return qs.select_related(
@@ -562,7 +584,7 @@ class MappingListView(PublicReadMixin, MappingQuerysetMixin, ListAPIView):
     """
 
     def get_queryset(self):
-        return self.with_related(published_mappings())
+        return published_mappings()
 
 
 class MappingDetailView(PublicReadMixin, RetrieveAPIView):
@@ -593,7 +615,7 @@ class MappingSetMappingsView(PublicReadMixin, MappingQuerysetMixin, ListAPIView)
             visible_versions_of_series(self),
             pk=self.kwargs["pk"],
         )
-        return self.with_related(Mapping.objects.filter(mapping_set=mapping_set))
+        return Mapping.objects.filter(mapping_set=mapping_set)
 
 
 class TermListView(PublicReadMixin, ListAPIView):
@@ -629,9 +651,7 @@ class TermMappingsView(PublicReadMixin, MappingQuerysetMixin, ListAPIView):
         if getattr(self, "swagger_fake_view", False):
             return Mapping.objects.none()
         term = get_object_or_404(published_terms(), pk=self.kwargs["pk"])
-        return self.with_related(
-            published_mappings().filter(Q(subject=term) | Q(object=term))
-        )
+        return published_mappings().filter(Q(subject=term) | Q(object=term))
 
 
 class PredicateListView(PublicReadMixin, ListAPIView):

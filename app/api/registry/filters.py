@@ -190,15 +190,16 @@ class MappingFilter(filters.FilterSet):
     def filter_latest(self, queryset, name, value):
         if not value:
             return queryset
+        # The newest published version of every series, found once (one row
+        # per series) rather than by a correlated subquery for every mapping,
+        # which made deep pages scan the whole table.
         newest = (
-            MappingSet.objects.filter(
-                series_id=OuterRef("mapping_set__series_id"),
-                status_id=Status.PUBLISHED,
-            )
-            .order_by(version_order().desc(), "-created_at", "-pk")
-            .values("pk")[:1]
+            MappingSet.objects.filter(status_id=Status.PUBLISHED)
+            .order_by("series_id", version_order().desc(), "-created_at", "-pk")
+            .distinct("series_id")
+            .values("pk")
         )
-        return queryset.filter(mapping_set_id=Subquery(newest))
+        return queryset.filter(mapping_set_id__in=newest)
 
     def filter_q(self, queryset, name, value):
         # Resolve q to terms first (trigram scan on the small Term table, using
