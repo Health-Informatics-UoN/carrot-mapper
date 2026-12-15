@@ -18,7 +18,11 @@ from typing import Any
 from airflow.exceptions import AirflowFailException
 
 from libs.db import pg_hook
-from libs.queries import create_update_temp_rules_table_query
+from libs.queries import (
+    NO_CONCEPT_DETAILS,
+    SSSOM_RULES_FILTER,
+    create_update_temp_rules_table_query,
+)
 from libs.registry_import import queries
 from libs.registry_import.full_validate_and_load_checks import (
     OVERRIDE_SLOTS,
@@ -71,7 +75,13 @@ def build_direct_publish_file(params: dict[str, Any]) -> str:
     try:
         pg_hook.run(
             create_update_temp_rules_table_query
-            % {"scan_report_id": scan_report_id, "file_type": table_suffix}
+            % {
+                "scan_report_id": scan_report_id,
+                "file_type": table_suffix,
+                "concept_details": NO_CONCEPT_DETAILS,
+                # Only read with the SSSOM rules query
+                "rules_filter": SSSOM_RULES_FILTER,
+            }
         )
         rules = fetch_sssom_rules(scan_report_id, table_suffix)
         if not rules:

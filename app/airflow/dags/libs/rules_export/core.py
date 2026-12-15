@@ -4,7 +4,13 @@ from datetime import datetime
 from libs.db import pg_hook
 from libs.enums import JobStageType, StageStatusType
 from libs.notifications import NotificationType, create_notification
-from libs.queries import create_file_entry_query, create_update_temp_rules_table_query
+from libs.queries import (
+    CONCEPT_DETAILS,
+    NO_CONCEPT_DETAILS,
+    SSSOM_RULES_FILTER,
+    create_file_entry_query,
+    create_update_temp_rules_table_query,
+)
 from libs.rules_export.file_services import (
     build_rules_csv,
     build_rules_json,
@@ -50,6 +56,12 @@ def pre_process_rules(**kwargs) -> None:
             % {
                 "scan_report_id": scan_report_id,
                 "file_type": temp_table_suffix,
+                "concept_details": CONCEPT_DETAILS
+                if temp_table_suffix == "csv"
+                else NO_CONCEPT_DETAILS,
+                "rules_filter": SSSOM_RULES_FILTER
+                if temp_table_suffix == "sssom"
+                else "",
             },
         )
     except Exception as e:
