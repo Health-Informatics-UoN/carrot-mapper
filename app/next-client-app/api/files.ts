@@ -30,20 +30,26 @@ export async function list(
 export async function requestFile(
   scan_report_id: number,
   file_type: FileTypeFormat,
-): Promise<{ success: boolean; errorMessage?: string }> {
+): Promise<{ success: boolean; errorMessage?: string; warning?: string }> {
   try {
-    await request(fetchKeys.requestFile(scan_report_id), {
-      method: "POST",
-      headers: {
-        "Content-type": "application/json",
+    // A JSON v2 request can succeed with a warning: which unfinished note
+    // tables are left out of the rules
+    const response = await request<{ warning?: string } | string>(
+      fetchKeys.requestFile(scan_report_id),
+      {
+        method: "POST",
+        headers: {
+          "Content-type": "application/json",
+        },
+        body: JSON.stringify({
+          scan_report_id: scan_report_id,
+          file_type: file_type,
+        }),
       },
-      body: JSON.stringify({
-        scan_report_id: scan_report_id,
-        file_type: file_type,
-      }),
-    });
+    );
     revalidatePath(`/scanreports/${scan_report_id}/downloads`);
-    return { success: true };
+    const warning = typeof response === "object" ? response.warning : undefined;
+    return { success: true, warning };
   } catch (error: any) {
     return { success: false, errorMessage: error.message };
   }

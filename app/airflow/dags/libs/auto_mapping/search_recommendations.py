@@ -1,6 +1,7 @@
 import logging
 
 from libs.db import pg_hook
+from libs.queries import locked_columns_query
 from libs.utils import (
     pull_validated_params,
 )
@@ -35,7 +36,7 @@ def process_search_recommendations(**kwargs) -> None:
         content_type_id = content_type_result[0]
 
         # Get all scan report values for the table
-        get_values_query = """
+        get_values_query = f"""
         SELECT 
             sr_value.id,
             sr_value.value
@@ -44,6 +45,7 @@ def process_search_recommendations(**kwargs) -> None:
         WHERE sr_field.scan_report_table_id = %(table_id)s
           AND sr_value.value IS NOT NULL 
           AND TRIM(sr_value.value) <> ''
+          AND sr_field.id NOT IN ({locked_columns_query})
         """
 
         logging.info(f"Getting scan report values for table_id: {table_id}")
