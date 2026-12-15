@@ -19,7 +19,11 @@ import { FormikSelect } from "../form-components/FormikSelect";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "../ui/checkbox";
-import { enableReuseTriggerOption, typeConceptFilter } from "@/constants";
+import {
+  enableNoteTables,
+  enableReuseTriggerOption,
+  typeConceptFilter,
+} from "@/constants";
 import {
   Select,
   SelectContent,
@@ -86,6 +90,11 @@ export function ScanReportTableUpdateForm({
   const router = useRouter();
   const canUpdate =
     permissions.includes("CanEdit") || permissions.includes("CanAdmin");
+
+  const noteTablesEnabled = enableNoteTables === "true";
+  const availableRoles = noteTablesEnabled
+    ? TABLE_ROLES
+    : TABLE_ROLES.filter((role) => !isNoteRole(role.value));
 
   const fieldOptions = FormDataFilter<ScanReportField>(scanreportFields);
 
@@ -236,7 +245,7 @@ export function ScanReportTableUpdateForm({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TABLE_ROLES.map((role) => (
+                    {availableRoles.map((role) => (
                       <SelectItem key={role.value} value={role.value}>
                         {role.label}
                       </SelectItem>
@@ -261,10 +270,9 @@ export function ScanReportTableUpdateForm({
             <FormItem>
               <FormLabel htmlFor="typeConcept">Type concept</FormLabel>
               <FormDescription>
-                Optional. Records the provenance of every record built from this
-                table in its *_type_concept_id field, e.g. 32858 (NLP) for a
-                Note NLP table, 32831 (EHR note) or 32817 (EHR). Check the ID in
-                your vocabulary.
+                {noteTablesEnabled
+                  ? "Optional. Records the provenance of every record built from this table in its *_type_concept_id field, e.g. 32858 (NLP) for a Note NLP table, 32831 (EHR note) or 32817 (EHR). Check the ID in your vocabulary."
+                  : "Optional. Records the provenance of every record built from this table in its *_type_concept_id field, e.g. 32817 (EHR). Check the ID in your vocabulary."}
               </FormDescription>
               <FormControl>
                 <ConceptIdInput
