@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CloudUpload, Save } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -36,6 +36,8 @@ interface Props {
   setUri?: string;
   /** That set's latest version, shown next to the file's. */
   latestVersion?: string | null;
+  /** Optional SSSOM file pre-built by the client-side TSV-to-SSSOM wizard. */
+  initialFile?: File | null;
   onCancel: () => void;
   onPublished: (job: RegistryPublishJob, status: PublishStatus) => void;
 }
@@ -67,13 +69,18 @@ function fileProblem(file: File): string | null {
 export function SssomUploadForm({
   setUri,
   latestVersion,
+  initialFile,
   onCancel,
   onPublished,
 }: Props) {
-  const [file, setFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState("");
+  const [file, setFile] = useState<File | null>(() => initialFile ?? null);
+  const [fileError, setFileError] = useState(() =>
+    initialFile ? (fileProblem(initialFile) ?? "") : "",
+  );
   const [check, setCheck] = useState<SssomUploadCheck | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(() =>
+    Boolean(initialFile && !fileProblem(initialFile)),
+  );
   const [status, setStatus] = useState<PublishStatus>("PUBLISHED");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsError, setTermsError] = useState("");
@@ -114,6 +121,23 @@ export function SssomUploadForm({
     else if (result?.check) setCheck(result.check);
     else setFileError(result?.message ?? "Could not check the SSSOM file.");
   };
+
+  // When mounted with a wizard-generated file, run the backend validation check.
+  useEffect(() => {
+    if (!initialFile || fileProblem(initialFile)) return;
+    const requestId = ++checkRequest.current;
+    const formData = new FormData();
+    formData.append(SSSOM_UPLOAD_FILE_FIELD, initialFile);
+    void validateSssomUpload(formData)
+      .catch(() => null)
+      .then((result) => {
+        if (requestId !== checkRequest.current) return;
+        setChecking(false);
+        if (result?.ok) setCheck(result.check);
+        else if (result?.check) setCheck(result.check);
+        else setFileError(result?.message ?? "Could not check the SSSOM file.");
+      });
+  }, [initialFile]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

@@ -28,6 +28,8 @@ interface Props {
   license: string;
   validationError?: string;
   onChange: (license: string) => void;
+  /** Optional callback receiving the full RegistryLicense object (including license_iri). */
+  onSelectLicense?: (license: RegistryLicense) => void;
 }
 
 /**
@@ -40,6 +42,7 @@ export function RegistryLicenseField({
   license,
   validationError,
   onChange,
+  onSelectLicense,
 }: Props) {
   const id = useId();
   const labelId = `${id}-label`;
@@ -109,7 +112,14 @@ export function RegistryLicenseField({
         </p>
       ) : (
         <>
-          <Select value={license} onValueChange={onChange}>
+          <Select
+            value={license}
+            onValueChange={(value) => {
+              onChange(value);
+              const matched = options.find((item) => item.id === value);
+              if (matched) onSelectLicense?.(matched);
+            }}
+          >
             <SelectTrigger
               id={triggerId}
               aria-labelledby={labelId}
