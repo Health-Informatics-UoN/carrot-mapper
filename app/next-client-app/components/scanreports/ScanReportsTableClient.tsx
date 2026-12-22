@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { toast } from "sonner";
 
@@ -10,7 +10,7 @@ import { columns } from "@/app/(protected)/scanreports/[id]/columns";
 import {
   latestTableRun,
   tableRunState,
-  tablesShownRunning,
+  tablesToFollow,
 } from "@/lib/job-status";
 import { usePollWhile } from "@/lib/hooks/usePollWhile";
 
@@ -38,7 +38,7 @@ export default function ScanReportsTableClient({
   const [jobs, setJobs] = useState(initialJobs);
   // Tables whose run is being followed until it ends.
   const [following, setFollowing] = useState(() =>
-    tablesShownRunning(initialJobs, tableIds),
+    tablesToFollow(initialJobs, tableIds),
   );
 
   // A fresh server render (new filter, after configuring a table, etc.)
@@ -47,8 +47,15 @@ export default function ScanReportsTableClient({
   if (initialScanReportsResult !== prevResult) {
     setPrevResult(initialScanReportsResult);
     setJobs(initialJobs);
-    setFollowing(tablesShownRunning(initialJobs, tableIds));
+    setFollowing(tablesToFollow(initialJobs, tableIds));
   }
+
+  // The server render the page is showing now, so a check can tell if a
+  // newer one arrived while it waited for the jobs.
+  const currentResult = useRef(initialScanReportsResult);
+  useEffect(() => {
+    currentResult.current = initialScanReportsResult;
+  }, [initialScanReportsResult]);
 
   const tables = useMemo(
     () => initialScanReportsResult.map((table) => ({ ...table, jobs })),
@@ -56,9 +63,13 @@ export default function ScanReportsTableClient({
   );
 
   usePollWhile(following.length > 0, async () => {
+    const startedWith = initialScanReportsResult;
     const latest = await getJobs(scanReportId);
     // null: couldn't load them this time; keep waiting.
     if (!latest) return;
+    // A newer server render replaced the state this check started from;
+    // its result could undo that, so drop it. The next check starts afresh.
+    if (currentResult.current !== startedWith) return;
 
     const stillRunning: number[] = [];
     for (const tableId of following) {
@@ -81,7 +92,14 @@ export default function ScanReportsTableClient({
 
     // Jobs always update, so progress shown in the jobs dialog stays live.
     setJobs(latest);
-    setFollowing(stillRunning);
+    // Filter what's followed now rather than replace it, so a table that
+    // started being followed meanwhile isn't dropped.
+    setFollowing((current) =>
+      current.filter(
+        (tableId) =>
+          stillRunning.includes(tableId) || !following.includes(tableId),
+      ),
+    );
   });
 
   return (

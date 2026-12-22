@@ -24,7 +24,8 @@ import {
  *   (Server actions from one client run one after another, so overlapping
  *   checks would also hold up the user's own actions.)
  * - Gives up after a while, for jobs that will never finish.
- * - A check that throws is treated as "no news": polling carries on.
+ * - A check that throws is logged and treated as "no news": polling
+ *   carries on.
  *
  * `check` always sees the latest props and state; changing it doesn't
  * restart polling.
@@ -55,8 +56,9 @@ export function usePollWhile(active: boolean, check: () => Promise<void>) {
       checking = true;
       try {
         await runCheck();
-      } catch {
-        // Couldn't check this time; try again on the next tick.
+      } catch (error) {
+        // Logged so a bug in `check` isn't hidden; try again on the next tick.
+        console.warn("Job status check failed", error);
       } finally {
         checking = false;
       }

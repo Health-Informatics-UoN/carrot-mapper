@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 
 import { DivideJobs, FindGeneralStatus } from "@/components/jobs/JobUtils";
+import { JOB_STATUS_POLL_GIVE_UP_MS } from "@/constants/polling";
 
 // Helpers for following background jobs from the browser: deciding whether
 // one is still running, and telling the user how it ended.
@@ -48,9 +49,27 @@ export function tableRunState(
   return "running";
 }
 
-/** Ids of the tables whose latest run shows as in progress. */
-export const tablesShownRunning = (jobs: Job[], tableIds: number[]) =>
+/**
+ * Ids of the tables whose latest run is worth following when the page
+ * loads: runs with a stage in progress, and runs between two stages
+ * (see tableRunState) whose jobs changed within the polling give-up time.
+ *
+ * Airflow gives every stage a status (complete, or failed through the DAG's
+ * failure callback), so a live run is never stuck between stages for long.
+ * An old run that is, e.g. because Airflow was stopped mid-run, is left
+ * alone rather than polled on every visit.
+ */
+export const tablesToFollow = (
+  jobs: Job[],
+  tableIds: number[],
+  now = Date.now(),
+) =>
   tableIds.filter((tableId) => {
     const run = latestTableRun(jobs, tableId);
-    return run !== undefined && FindGeneralStatus(run) === "IN_PROGRESS";
+    if (tableRunState(run) !== "running") return false;
+    if (FindGeneralStatus(run!) === "IN_PROGRESS") return true;
+    const lastChanged = Math.max(
+      ...run!.map((job) => new Date(job.updated_at).getTime()),
+    );
+    return now - lastChanged < JOB_STATUS_POLL_GIVE_UP_MS;
   });
