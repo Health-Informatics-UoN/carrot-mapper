@@ -46,7 +46,11 @@ export default async function Downloads(props: DownloadsProps) {
           Filter={
             lastestJob?.status.value == "IN_PROGRESS" ||
             lastestJob?.status.value == "FAILED" ? (
-              <DownloadStatus lastestJob={lastestJob} />
+              <DownloadStatus
+                key={lastestJob.id}
+                scanReportId={id}
+                initialJob={lastestJob}
+              />
             ) : undefined
           }
           defaultPageSize={defaultPageSize}

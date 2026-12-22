@@ -19,6 +19,12 @@ interface ScanReport {
   editors: User[];
 }
 
+// Just a Scan Report's upload status, for following an upload in progress.
+type ScanReportUploadStatus = Pick<
+  ScanReport,
+  "id" | "upload_status" | "upload_status_details"
+>;
+
 interface ScanReportTable {
   id: number;
   created_at: Date;
