@@ -697,6 +697,31 @@ create_values_query = """
 """
 
 
+# The scan report's tables that an earlier attempt at the task created, and whether
+# it got as far as creating their values (each table's are inserted all at once)
+existing_tables_query = """
+    SELECT
+        sr_table.name,
+        sr_table.id,
+        EXISTS (
+            SELECT 1
+            FROM mapping_scanreportfield sr_field
+            JOIN mapping_scanreportvalue sr_value
+                ON sr_value.scan_report_field_id = sr_field.id
+            WHERE sr_field.scan_report_table_id = sr_table.id
+        )
+    FROM mapping_scanreporttable sr_table
+    WHERE sr_table.scan_report_id = %(scan_report_id)s
+"""
+
+
+existing_fields_query = """
+    SELECT scan_report_table_id, name
+    FROM mapping_scanreportfield
+    WHERE scan_report_table_id = ANY(%(table_ids)s)
+"""
+
+
 create_fields_query = """
     INSERT INTO mapping_scanreportfield (
         scan_report_table_id, name, description_column, type_column, created_at, updated_at,
@@ -709,6 +734,7 @@ create_fields_query = """
 """
 
 create_temp_data_dictionary_table_query = """
+    DROP TABLE IF EXISTS temp_data_dictionary_%(scan_report_id)s;
     CREATE TABLE temp_data_dictionary_%(scan_report_id)s (
         table_name VARCHAR(255),
         field_name VARCHAR(255),
