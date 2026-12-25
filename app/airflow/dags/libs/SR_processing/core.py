@@ -11,6 +11,7 @@ from libs.SR_processing.db_services import (
     create_field_entries,
     create_temp_field_values_table,
     delete_temp_tables,
+    get_existing_tables,
     update_temp_data_dictionary_table,
 )
 from libs.SR_processing.helpers import (
@@ -94,6 +95,10 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
     4. Create fields based on the table pairs in the last step
     5. Create scan report values using temporary tables: data_dictionary and field_values, based on the table pairs
 
+    Each step is committed as it goes, so a retry skips what an earlier attempt created.
+    A failure leaves the temporary tables in place, because the retry needs the
+    data_dictionary one. If the retries run out, the DAG's failure callback deletes them.
+
     Args:
         context: Airflow context containing task information
 
@@ -118,6 +123,8 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
     table_names = get_unique_table_names(worksheet)
     # Initialise a list to store the table name and id pairs
     table_pairs: list[tuple[str, int]] = []
+    # The ones that still need their values
+    pairs_without_values: list[tuple[str, int]] = []
 
     if table_names:
         try:
@@ -128,17 +135,24 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
                 RETURNING id
             """
 
+            existing_tables = get_existing_tables(scan_report_id)
             for table_name in table_names:
-                result = pg_hook.get_records(
-                    insert_sql,
-                    parameters={
-                        "scan_report_id": scan_report_id,
-                        "table_name": table_name,
-                    },
-                )
-                # Extract the id from the returned record
-                table_id = result[0][0]
+                if table_name in existing_tables:
+                    table_id, has_values = existing_tables[table_name]
+                else:
+                    result = pg_hook.get_records(
+                        insert_sql,
+                        parameters={
+                            "scan_report_id": scan_report_id,
+                            "table_name": table_name,
+                        },
+                    )
+                    # Extract the id from the returned record
+                    table_id, has_values = result[0][0], False
                 table_pairs.append((table_name, table_id))
+                if has_values:
+                    continue
+                pairs_without_values.append((table_name, table_id))
                 # Generate a dictionary of field name - values and their frequencies
                 field_values_dict = transform_scan_report_sheet_table(
                     workbook[table_name]
@@ -148,9 +162,6 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
 
         except Exception as e:
             logging.error(f"Error inserting tables into mapping_scanreporttable: {e!s}")
-            # Clean up temp tables before updating job status to fail
-            if table_pairs:
-                delete_temp_tables(scan_report_id, table_pairs)
             update_job_status(
                 stage=JobStageType.UPLOAD_SCAN_REPORT,
                 status=StageStatusType.FAILED,
@@ -166,7 +177,6 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
 
         except Exception as e:
             logging.error(f"Error creating scan report fields: {e!s}")
-            delete_temp_tables(scan_report_id, table_pairs)
             update_job_status(
                 stage=JobStageType.UPLOAD_SCAN_REPORT,
                 status=StageStatusType.FAILED,
@@ -177,7 +187,7 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
 
         # Create scan report values using temporary tables: data_dictionary and field_values, based on the table pairs
         try:
-            for table_name, table_id in table_pairs:
+            for table_name, table_id in pairs_without_values:
                 # Insert scan report values using data from temporary tables
                 pg_hook.run(
                     create_values_query,
@@ -189,7 +199,6 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
                 )
         except Exception as e:
             logging.error(f"Error creating scan report values: {e!s}")
-            delete_temp_tables(scan_report_id, table_pairs)
             update_job_status(
                 stage=JobStageType.UPLOAD_SCAN_REPORT,
                 status=StageStatusType.FAILED,
@@ -197,9 +206,6 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
                 details=f"Upload failed: {e!s}",
             )
             raise e
-
-        # Delete the temporary tables after processing and creating the scan report values/fields/tables
-        delete_temp_tables(scan_report_id, table_pairs)
     else:
         logging.info("No tables found in the scan report, skipping processing")
         update_job_status(
@@ -216,6 +222,8 @@ def process_and_create_scan_report_entries(**kwargs) -> None:
         status=StageStatusType.COMPLETE,
         scan_report=scan_report_id,
     )
+    # Delete the temporary tables only now that nothing else can fail and need a retry
+    delete_temp_tables(scan_report_id, table_pairs)
     create_notification(
         scan_report_id=scan_report_id,
         notif_type=NotificationType.SCAN_REPORT_PROCESSING_COMPLETE,

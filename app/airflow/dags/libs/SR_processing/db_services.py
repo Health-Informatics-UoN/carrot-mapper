@@ -1,12 +1,16 @@
 import logging
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Dict, List, Tuple
 
 from libs.db import pg_hook
 from libs.enums import JobStageType, StageStatusType
 from libs.notifications import NotificationType, create_notification
-from libs.queries import create_fields_query
+from libs.queries import (
+    create_fields_query,
+    existing_fields_query,
+    existing_tables_query,
+)
 from libs.settings import (
     AIRFLOW_DEBUG_MODE,
     TEMP_TABLE_CLEANUP_DELAY,
@@ -15,11 +19,28 @@ from libs.utils import update_job_status
 from openpyxl.worksheet.worksheet import Worksheet
 
 
+def get_existing_tables(scan_report_id: int) -> dict[str, tuple[int, bool]]:
+    """
+    Gets the tables an earlier attempt at processing the scan report created.
+
+    Args:
+        scan_report_id: The ID of the scan report
+
+    Returns:
+        A dictionary of table name to table ID and whether the table has its values
+    """
+    records = pg_hook.get_records(
+        existing_tables_query, parameters={"scan_report_id": scan_report_id}
+    )
+    return {name: (table_id, has_values) for name, table_id, has_values in records}
+
+
 def create_field_entries(
     worksheet: Worksheet, table_pairs: List[Tuple[str, int]]
 ) -> None:
     """
-    Creates field entries in the database for a scan report table.
+    Creates field entries in the database for a scan report table, skipping those
+    an earlier attempt created.
 
     Args:
         row: The worksheet row containing field data
@@ -29,6 +50,14 @@ def create_field_entries(
         The ID of the newly created field
     """
     try:
+        # Counted, rather than a set, because a table can list a field name twice
+        existing_fields = Counter(
+            (table_id, name)
+            for table_id, name in pg_hook.get_records(
+                existing_fields_query,
+                parameters={"table_ids": [table_id for _, table_id in table_pairs]},
+            )
+        )
         previous_row_value = None
         for row in worksheet.iter_rows(min_row=2, max_row=worksheet.max_row + 2):
             # Guard against unnecessary rows beyond the last true row with contents
@@ -50,6 +79,9 @@ def create_field_entries(
 
                 # Extract values from the row, handling possible None values
                 field_name = str(row[1].value) if row[1].value is not None else ""
+                if existing_fields[(table[1], field_name)] > 0:
+                    existing_fields[(table[1], field_name)] -= 1
+                    continue
                 description = str(row[2].value) if row[2].value is not None else ""
                 type_column = str(row[3].value) if row[3].value is not None else ""
 
@@ -161,9 +193,11 @@ def create_temp_field_values_table(
         logging.info("No field-values available, creating an empty field values table")
 
     try:
-        # Create temp table to store field value frequencies
+        # Create temp table to store field value frequencies, replacing any that an
+        # earlier attempt left behind
         pg_hook.run(
             """
+            DROP TABLE IF EXISTS temp_field_values_%(table_id)s;
             CREATE TABLE IF NOT EXISTS temp_field_values_%(table_id)s (
                 field_name VARCHAR(255),
                 value TEXT,
@@ -224,9 +258,10 @@ def delete_temp_tables(scan_report_id: int, table_pairs: List[Tuple[str, int]]) 
     try:
         if AIRFLOW_DEBUG_MODE == "true":
             return
-        pg_hook.run(f"DROP TABLE IF EXISTS temp_data_dictionary_{scan_report_id}")
         for _, table_id in table_pairs:
             pg_hook.run(f"DROP TABLE IF EXISTS temp_field_values_{table_id}")
+        # Last, because a retry can't do without it if one of the others fails
+        pg_hook.run(f"DROP TABLE IF EXISTS temp_data_dictionary_{scan_report_id}")
     except Exception as e:
         logging.error(f"Error deleting temporary tables: {str(e)}")
         raise e
@@ -259,8 +294,9 @@ def handle_failure_and_cleanup_temp_tables(context):
     """
     Delete temporary tables when the DAG fails or times out.
 
-    This handles cleanup when failures happen outside the normal pipeline code, like
-    timeouts or external errors. Since the tables are already in the database even if
+    This handles cleanup once the retries have run out, or when failures happen outside
+    the normal pipeline code, like timeouts or external errors. Failed tasks leave their
+    temp tables for the retry. Since the tables are already in the database even if
     the DAG fails, we query mapping_scanreporttable to find all tables for this
     scan_report_id, then delete the temp tables (temp_data_dictionary and
     temp_field_values).
