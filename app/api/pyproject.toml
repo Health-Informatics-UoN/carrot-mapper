@@ -19,7 +19,7 @@ dependencies = [
     "django-filter==26.2",
     "requests==2.34.2",
     "azure-common>=1.1.28,<2",
-    "azure-storage-queue==12.18.1",
+    "azure-storage-queue==12.18.2",
     "azure-storage-blob==12.31.1",
     "whitenoise==6.12.0",
     "gunicorn==27.0.1",
@@ -27,14 +27,14 @@ dependencies = [
     "drf-dynamic-fields>=0.4.0,<0.5",
     "django-cors-headers==4.9.0",
     "python-dotenv==1.2.4",
-    "azure-monitor-opentelemetry==1.8.12",
+    "azure-monitor-opentelemetry==1.8.13",
     "djangorestframework-simplejwt==5.5.1",
-    "dj-rest-auth[with-social]==7.2.0",
+    "dj-rest-auth[with-social]==7.3.0",
     "drf-spectacular==0.30.0",
-    "django-allauth==65.22.1",
+    "django-allauth==65.23.3",
     "psycopg2-binary==2.9.13",
     "pyyaml>=6.0",
-    "boto3==1.44.10",
+    "boto3==1.45.8",
 ]
 
 [dependency-groups]
