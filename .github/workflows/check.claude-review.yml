@@ -13,7 +13,7 @@ permissions: {}
 
 jobs:
   claude:
-    uses: health-informatics-uon/workflows/.github/workflows/claude-review.yml@a2441a2df3bce0a52287e5118a4003d116d556b7 # 1.11.2
+    uses: health-informatics-uon/workflows/.github/workflows/claude-review.yml@f95de70452b2489721314a7600f2801e03e784fd # 1.11.3
     permissions:
       contents: read
       pull-requests: write
