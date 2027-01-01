@@ -12,6 +12,6 @@ on:
 
 jobs:
   main:
-    uses: health-informatics-uon/workflows/.github/workflows/pr-title.yml@1.9.1
+    uses: health-informatics-uon/workflows/.github/workflows/pr-title.yml@1.11.3
     permissions:
       pull-requests: read
