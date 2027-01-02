@@ -54,7 +54,7 @@ def process_data_dictionary(**kwargs) -> None:
         )
 
         if dictionary_rows:
-            data_dictionary: Dict[str, Dict[str, Dict[str, str]]] = {}
+            data_dictionary: dict[str, dict[str, dict[str, str]]] = {}
             for table_name, field_name, code, value in dictionary_rows:
                 if value in (None, ""):
                     continue
