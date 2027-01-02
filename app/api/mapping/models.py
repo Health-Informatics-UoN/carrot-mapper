@@ -648,6 +648,43 @@ class DataDictionary(BaseModel):
     def __str__(self):
         return str(self.id)
 
+class DataDictionaryEntry(models.Model):
+    """
+    A single row from an uploaded data dictionary CSV.
+
+    Keeping rows separately lets API and Airflow consumers query dictionary
+    metadata without downloading the original file.
+    """
+
+    data_dictionary = models.ForeignKey(
+        DataDictionary, on_delete=models.CASCADE, related_name="entries"
+    )
+    row_number = models.PositiveIntegerField()
+    table_name = models.CharField(max_length=256)
+    field_name = models.CharField(max_length=2048)
+    code = models.TextField(blank=True, default="")
+    value = models.TextField(blank=True, default="")
+    domain = models.TextField(blank=True, default="")
+
+    class Meta:
+        app_label = "mapping"
+        ordering = ("row_number", "id")
+        constraints = [
+            UniqueConstraint(
+                fields=["data_dictionary", "row_number"],
+                name="dd_entry_row_unique",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["data_dictionary", "table_name"],
+                name="idx_ddentry_dict_table",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.data_dictionary_id}:{self.row_number}"
+
 
 class Dataset(BaseModel):
     """
