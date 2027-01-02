@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from mapping.models import (
@@ -132,7 +133,7 @@ class DataDictionaryStorageTests(TestCase):
             code="Gender",
         )
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(IntegrityError), transaction.atomic():
             DataDictionaryEntry.objects.create(
                 data_dictionary=dictionary,
                 row_number=1,
