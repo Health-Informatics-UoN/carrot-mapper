@@ -32,13 +32,23 @@ def get_field_vocab_mappings(
         }]
     """
     try:
-        # STEP: 1. Get vocabulary mappings from the DD blob
-        _, vocab_dictionary, _ = storage_service.get_data_dictionary(
-            data_dictionary_blob
+        # Prefer persisted rows. The blob remains a fallback for dictionaries
+        # uploaded before the backfill command has been run.
+        data_dictionary = table.scan_report.data_dictionary
+        entries = (
+            list(data_dictionary.entries.all()) if data_dictionary is not None else []
         )
-
-        # STEP: 2. Check if the table has vocabulary mappings
-        table_vocab = vocab_dictionary.get(table.name, {})
+        if entries:
+            table_vocab = {
+                entry.field_name: entry.code
+                for entry in entries
+                if entry.table_name == table.name and entry.code and not entry.value
+            }
+        else:
+            _, vocab_dictionary, _ = storage_service.get_data_dictionary(
+                data_dictionary_blob
+            )
+            table_vocab = (vocab_dictionary or {}).get(table.name, {})
 
         if not table_vocab:
             logger.info(f"No vocabulary mappings found for table {table.name}")
