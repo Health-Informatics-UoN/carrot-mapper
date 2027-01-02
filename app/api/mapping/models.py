@@ -648,6 +648,7 @@ class DataDictionary(BaseModel):
     def __str__(self):
         return str(self.id)
 
+
 class DataDictionaryEntry(models.Model):
     """
     A single row from an uploaded data dictionary CSV.
