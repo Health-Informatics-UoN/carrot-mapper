@@ -37,13 +37,20 @@ def get_field_domain_mappings(
         }]
     """
     try:
-        # STEP: 1. Get domain mappings from the DD blob
-        _, _, domain_dictionary = storage_service.get_data_dictionary(
-            data_dictionary_blob
-        )
-
-        # STEP: 2. Check if the table has domain mappings
-        table_domains = (domain_dictionary or {}).get(table.name, {})
+        # Prefer persisted rows. The blob remains a fallback for dictionaries
+        # uploaded before the backfill command has been run.
+        data_dictionary = table.scan_report.data_dictionary
+        if data_dictionary is not None and data_dictionary.entries.exists():
+            table_domains = dict(
+                data_dictionary.entries.filter(
+                    table_name=table.name, domain__gt="", value=""
+                ).values_list("field_name", "domain")
+            )
+        else:
+            _, _, domain_dictionary = storage_service.get_data_dictionary(
+                data_dictionary_blob
+            )
+            table_domains = (domain_dictionary or {}).get(table.name, {})
 
         if not table_domains:
             logger.info(f"No domain mappings found for table {table.name}")
