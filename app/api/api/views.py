@@ -57,6 +57,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from services.activity_log import record as record_activity
+from services.data_dictionary_service import store_data_dictionary_entries
 from services.column_uses import (
     AutoMappingRunning,
     change_uses,
@@ -547,13 +548,19 @@ class ScanReportIndexV2(GenericAPIView, ListModelMixin, CreateModelMixin):
             )
 
         else:
-            data_dictionary = DataDictionary.objects.create(
-                name=f"{os.path.splitext(str(valid_data_dictionary_file))[0]}"
-                f"_{dt}{rand}.csv"
-            )
-            data_dictionary.save()
-            scan_report.data_dictionary = data_dictionary
-            scan_report.save()
+            # Persist the structured CSV rows before handing the file to Airflow.
+            # Keep the original blob as well for downloads and legacy consumers.
+            dictionary_content = valid_data_dictionary_file.read().decode("utf-8-sig")
+            valid_data_dictionary_file.seek(0)
+
+            with transaction.atomic():
+                data_dictionary = DataDictionary.objects.create(
+                    name=f"{os.path.splitext(str(valid_data_dictionary_file))[0]}"
+                    f"_{dt}{rand}.csv"
+                )
+                store_data_dictionary_entries(data_dictionary, dictionary_content)
+                scan_report.data_dictionary = data_dictionary
+                scan_report.save()
 
             message_body = {
                 "scan_report_id": scan_report.id,
