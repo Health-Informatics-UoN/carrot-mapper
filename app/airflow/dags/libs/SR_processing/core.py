@@ -26,62 +26,85 @@ from openpyxl import load_workbook
 
 def process_data_dictionary(**kwargs) -> None:
     """
-    Wrapper function for the data dictionary processing task using openpyxl
+    Populate the temporary lookup table from persisted data dictionary rows.
 
-    Args:
-        context: Airflow context containing task information
-
-    Returns:
-        None
+    The original CSV blob remains a fallback for dictionaries created before
+    the database backfill has been run.
     """
-
     validated_params = pull_validated_params(kwargs, "validate_params_SR_processing")
     scan_report_id = validated_params["scan_report_id"]
     data_dictionary_blob = validated_params["data_dictionary_blob"]
-    # Create a temporary table to store the data dictionary
+
     pg_hook.run(
         create_temp_data_dictionary_table_query,
         parameters={"scan_report_id": scan_report_id},
     )
-    # Skip processing if no blob provided
-    if not data_dictionary_blob:
-        logging.info("No data dictionary blob provided, skipping processing")
-    else:
-        try:
-            local_DD_path = download_blob_to_tmp(
-                container_name="data-dictionaries", blob_name=data_dictionary_blob
-            )
 
-            # Read and process the CSV file
-            logging.info(f"Reading file from {local_DD_path}")
-            with open(local_DD_path, "r", encoding="utf-8") as f:
+    try:
+        dictionary_rows = pg_hook.get_records(
+            """
+            SELECT entry.table_name, entry.field_name, entry.code, entry.value
+            FROM mapping_scanreport AS scan_report
+            INNER JOIN mapping_datadictionaryentry AS entry
+                ON entry.data_dictionary_id = scan_report.data_dictionary_id
+            WHERE scan_report.id = %(scan_report_id)s
+            ORDER BY entry.row_number
+            """,
+            parameters={"scan_report_id": scan_report_id},
+        )
+
+        if dictionary_rows:
+            data_dictionary: Dict[str, Dict[str, Dict[str, str]]] = {}
+            for table_name, field_name, code, value in dictionary_rows:
+                if value in (None, ""):
+                    continue
+                data_dictionary.setdefault(table_name, {}).setdefault(
+                    field_name, {}
+                )[code or ""] = value
+
+            update_temp_data_dictionary_table(data_dictionary, scan_report_id)
+            logging.info(
+                "Loaded data dictionary rows from the database for scan report %s",
+                scan_report_id,
+            )
+            return
+
+        if not data_dictionary_blob:
+            logging.info(
+                "No persisted or file-based data dictionary found for scan report %s",
+                scan_report_id,
+            )
+            return
+
+        local_DD_path = download_blob_to_tmp(
+            container_name="data-dictionaries", blob_name=data_dictionary_blob
+        )
+
+        try:
+            logging.info(f"Reading legacy data dictionary file from {local_DD_path}")
+            with open(local_DD_path, "r", encoding="utf-8-sig") as f:
                 csv_content = f.read()
 
-            # Process data dictionary (rows with values)
             data_dictionary_intermediate = [
                 row
                 for row in csv.DictReader(StringIO(csv_content))
-                if row["value"] != ""
+                if row.get("value", "") != ""
             ]
-            # Remove BOM from start of file if it's supplied
             dictionary_data = remove_BOM(data_dictionary_intermediate)
-
-            # Convert to nested dictionaries with structure {tables: {fields: {values: value description}}}
             data_dictionary = process_four_item_dict(dictionary_data)
-            # Create a temporary table to store the data dictionary
             update_temp_data_dictionary_table(data_dictionary, scan_report_id)
-            # Remove the temp file after everything is done
-            # TODO: double check with KubernetesExecutor if this is the best way to do this
-            os.remove(local_DD_path)
-        except Exception as e:
-            logging.error(f"Error processing data dictionary: {e!s}")
-            update_job_status(
-                stage=JobStageType.UPLOAD_SCAN_REPORT,
-                status=StageStatusType.FAILED,
-                scan_report=scan_report_id,
-                details=f"Upload failed: {e!s}",
-            )
-            raise e
+        finally:
+            if os.path.exists(local_DD_path):
+                os.remove(local_DD_path)
+    except Exception as e:
+        logging.error(f"Error processing data dictionary: {e!s}")
+        update_job_status(
+            stage=JobStageType.UPLOAD_SCAN_REPORT,
+            status=StageStatusType.FAILED,
+            scan_report=scan_report_id,
+            details=f"Upload failed: {e!s}",
+        )
+        raise
 
 
 def process_and_create_scan_report_entries(**kwargs) -> None:
