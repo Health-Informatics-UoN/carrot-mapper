@@ -40,17 +40,12 @@ def get_field_domain_mappings(
         # Prefer persisted rows. The blob remains a fallback for dictionaries
         # uploaded before the backfill command has been run.
         data_dictionary = table.scan_report.data_dictionary
-        entries = (
-            list(data_dictionary.entries.all()) if data_dictionary is not None else []
-        )
-        if entries:
-            table_domains = {
-                entry.field_name: entry.domain
-                for entry in entries
-                if entry.table_name == table.name
-                and entry.domain
-                and not entry.value
-            }
+        if data_dictionary is not None and data_dictionary.entries.exists():
+            table_domains = dict(
+                data_dictionary.entries.filter(
+                    table_name=table.name, domain__gt="", value=""
+                ).values_list("field_name", "domain")
+            )
         else:
             _, _, domain_dictionary = storage_service.get_data_dictionary(
                 data_dictionary_blob
