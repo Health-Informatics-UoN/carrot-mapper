@@ -35,15 +35,12 @@ def get_field_vocab_mappings(
         # Prefer persisted rows. The blob remains a fallback for dictionaries
         # uploaded before the backfill command has been run.
         data_dictionary = table.scan_report.data_dictionary
-        entries = (
-            list(data_dictionary.entries.all()) if data_dictionary is not None else []
-        )
-        if entries:
-            table_vocab = {
-                entry.field_name: entry.code
-                for entry in entries
-                if entry.table_name == table.name and entry.code and not entry.value
-            }
+        if data_dictionary is not None and data_dictionary.entries.exists():
+            table_vocab = dict(
+                data_dictionary.entries.filter(
+                    table_name=table.name, code__gt="", value=""
+                ).values_list("field_name", "code")
+            )
         else:
             _, vocab_dictionary, _ = storage_service.get_data_dictionary(
                 data_dictionary_blob
