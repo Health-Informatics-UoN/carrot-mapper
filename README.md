@@ -41,6 +41,8 @@ Carrot Mapper provides automated mapping from a selection of vocabularies, reuse
 
 To have the project up and running, please follow the [Quick Start Guide](https://health-informatics-uon.github.io/carrot/mapper/dev_guide/quickstart).
 
+For the data-dictionary database storage and legacy backfill workflow, see [Data Dictionary Storage](docs/data-dictionary-storage.md).
+
 ## License
 
 This repository's source code is available under the [MIT license](LICENSE).
